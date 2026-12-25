@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cumin Inventory</title>
+<style>
+:root{--g:#2f3b25;--c:#f3ecd9;--bg:#faf7ef;--b:#e2dcc8;--m:#6b705f;--r:#b3261e;--rb:#fdeceb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#1f261a}
+#app{max-width:440px;margin:0 auto;padding:12px 12px 40px}
+button{font:inherit;cursor:pointer;border:1px solid var(--b);background:#fff;border-radius:8px;padding:9px 14px}
+button.p{background:var(--g);color:var(--c);border-color:var(--g)}
+input,select{font:inherit;width:100%;padding:10px;border:1px solid var(--b);border-radius:8px;background:#fff}
+label{font-size:13px;color:var(--m)}
+.hd{background:var(--g);color:var(--c);border-radius:12px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.hd .t{font-size:19px;font-weight:600}.hd .s{font-size:12px;color:#d8d0b8}
+.hd button{background:transparent;color:var(--c);border-color:#6b7a5c;padding:6px 10px;font-size:13px}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs button{flex:1;border-radius:20px;font-size:14px}
+.tabs button.on{background:var(--g);color:var(--c);border-color:var(--g)}
+.card{background:#fff;border:1px solid var(--b);border-radius:12px;padding:12px;margin-bottom:8px}
+.card.low{border-color:#e8a29d;background:var(--rb)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.nm{font-size:16px;font-weight:600}.sm{font-size:12px;color:var(--m)}
+.big{font-size:20px;font-weight:600}
+.tag{display:inline-block;background:var(--r);color:#fff;font-size:11px;padding:2px 8px;border-radius:10px;margin-left:6px}
+.acts{display:flex;gap:8px;margin-top:10px}.acts button{flex:1;font-weight:600}
+.in{color:#1e6b2e;border-color:#9fd1a9}.out{color:var(--r);border-color:#e8a29d}
+.err{color:var(--r);font-size:13px;min-height:18px;margin-top:6px}
+.badge{background:var(--rb);color:var(--r);border-radius:10px;padding:8px 12px;font-size:14px;margin-bottom:10px}
+.ok{background:#e8f3e6;color:#1e6b2e}
+.hide{display:none}
+.form{display:flex;flex-direction:column;gap:10px}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:12px}
+#modal .box{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:420px}
+.hrow{border-top:1px solid var(--b);padding:9px 0;font-size:14px}
+</style>
+</head>
+<body>
+<div id="app">
+
+<div id="login">
+<div class="hd"><div><div class="t">Cumin Inventory</div><div class="s">the green bistro</div></div></div>
+<div class="card form">
+<div><label for="l-name">Your name</label><input id="l-name" type="text" autocomplete="name"></div>
+<div><label for="l-pin">PIN</label><input id="l-pin" type="password" inputmode="numeric"></div>
+<button class="p" id="l-go">Login</button>
+<div class="err" id="l-err"></div>
+</div>
+</div>
+
+<div id="main" class="hide">
+<div class="hd"><div><div class="t">Cumin Inventory</div><div class="s" id="who"></div></div><button id="logout">Logout</button></div>
+<div class="tabs"><button id="t-stock" class="on">Stock</button><button id="t-hist">History</button><button id="t-add">Add item</button></div>
+
+<div id="v-stock">
+<div id="lowbadge" class="badge ok"></div>
+<input id="search" type="search" placeholder="Search item" style="margin-bottom:10px">
+<div id="list"></div>
+</div>
+
+<div id="v-hist" class="hide"><div id="hist"></div></div>
+
+<div id="v-add" class="hide">
+<div class="card form">
+<div><label for="a-name">Item name</label><input id="a-name" type="text"></div>
+<div><label for="a-cat">Category</label><select id="a-cat"><option>Vegetables</option><option>Dairy</option><option>Bakery</option><option>Dry goods</option><option>Sauces</option><option>Packaging</option><option>Other</option></select></div>
+<div><label for="a-unit">Unit</label><select id="a-unit"><option>kg</option><option>litre</option><option>packet</option><option>piece</option></select></div>
+<div><label for="a-min">Minimum level (alert below this)</label><input id="a-min" type="number" inputmode="decimal" value="0"></div>
+<div><label for="a-qty">Opening stock</label><input id="a-qty" type="number" inputmode="decimal" value="0"></div>
+<button class="p" id="a-go">Add item</button>
+<div class="err" id="a-err"></div>
+</div>
+</div>
+</div>
+
+<div id="modal" class="hide"><div class="box form">
+<div class="nm" id="m-title"></div>
+<div><label for="m-qty">Quantity</label><input id="m-qty" type="number" inputmode="decimal"></div>
+<div><label for="m-note">Note (optional)</label><input id="m-note" type="text"></div>
+<div class="err" id="m-err"></div>
+<div class="row"><button id="m-cancel" style="flex:1">Cancel</button><button id="m-save" class="p" style="flex:1">Save</button></div>
+</div></div>
+
+</div>
+<script>
+const API='PASTE_WEB_APP_URL_HERE';
+const $=id=>document.getElementById(id);
+let me=localStorage.getItem('cm_name')||'',pin=localStorage.getItem('cm_pin')||'',items=[],mv=null;
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+async function api(p){
+  if(API.indexOf('PASTE')===0)return{ok:false,error:'Not connected to the sheet yet'};
+  try{const r=await fetch(API+'?'+new URLSearchParams(Object.assign({},p,{pin:pin,name:me})));return await r.json()}
+  catch(e){return{ok:false,error:'No connection, try again'}}
+}
+function num(n){return Math.round(n*100)/100}
+function showMain(){$('login').classList.add('hide');$('main').classList.remove('hide');$('who').textContent=me;renderStock()}
+async function doLogin(){
+  me=$('l-name').value.trim();pin=$('l-pin').value.trim();$('l-err').textContent='';
+  if(!me||!pin){$('l-err').textContent='Enter your name and PIN';return}
+  const r=await api({action:'list'});
+  if(!r.ok){$('l-err').textContent=r.error;return}
+  localStorage.setItem('cm_name',me);localStorage.setItem('cm_pin',pin);
+  items=r.items;showMain();
+}
+$('l-go').onclick=doLogin;
+$('logout').onclick=()=>{localStorage.removeItem('cm_pin');location.reload()};
+function tab(v){
+  ['stock','hist','add'].forEach(k=>{$('v-'+k).classList.toggle('hide',k!==v);$('t-'+k).classList.toggle('on',k===v)});
+  if(v==='hist')loadHist();
+}
+$('t-stock').onclick=()=>tab('stock');$('t-hist').onclick=()=>tab('hist');$('t-add').onclick=()=>tab('add');
+function renderStock(){
+  const q=$('search').value.trim().toLowerCase();
+  const low=items.filter(i=>i.stock<=i.min&&i.min>0).length;
+  const b=$('lowbadge');
+  b.textContent=low?low+' item'+(low>1?'s':'')+' low on stock':'All items are in stock';
+  b.className='badge'+(low?'':' ok');
+  const L=$('list');L.innerHTML='';
+  items.filter(i=>i.name.toLowerCase().indexOf(q)>-1).forEach(i=>{
+    const isLow=i.stock<=i.min&&i.min>0;
+    const c=el('div','card'+(isLow?' low':''));
+    const r=el('div','row');
+    const l=el('div');
+    const n=el('div','nm',i.name);
+    if(isLow)n.appendChild(el('span','tag','LOW'));
+    l.appendChild(n);l.appendChild(el('div','sm',i.category+' | minimum '+num(i.min)+' '+i.unit));
+    r.appendChild(l);r.appendChild(el('div','big',num(i.stock)+' '+i.unit));
+    c.appendChild(r);
+    const a=el('div','acts');
+    const bi=el('button','in','Stock in'),bo=el('button','out','Stock out');
+    bi.onclick=()=>openMove(i,'In');bo.onclick=()=>openMove(i,'Out');
+    a.appendChild(bi);a.appendChild(bo);c.appendChild(a);L.appendChild(c);
+  });
+}
+$('search').oninput=renderStock;
+function openMove(i,t){
+  mv={it:i,type:t};$('m-title').textContent=(t==='In'?'Stock in: ':'Stock out: ')+i.name+' ('+i.unit+')';
+  $('m-qty').value='';$('m-note').value='';$('m-err').textContent='';$('modal').classList.remove('hide');$('m-qty').focus();
+}
+$('m-cancel').onclick=()=>$('modal').classList.add('hide');
+$('m-save').onclick=async()=>{
+  const q=parseFloat($('m-qty').value);
+  if(!(q>0)){$('m-err').textContent='Enter a quantity';return}
+  if(mv.type==='Out'&&q>mv.it.stock&&!confirm('This is more than the stock shown ('+num(mv.it.stock)+'). Save anyway?'))return;
+  $('m-save').disabled=true;
+  const r=await api({action:'move',item:mv.it.name,type:mv.type,qty:q,note:$('m-note').value.trim()});
+  $('m-save').disabled=false;
+  if(!r.ok){$('m-err').textContent=r.error;return}
+  items=r.items;renderStock();$('modal').classList.add('hide');
+};
+async function loadHist(){
+  const H=$('hist');H.innerHTML='';H.appendChild(el('div','sm','Loading...'));
+  const r=await api({action:'history'});H.innerHTML='';
+  if(!r.ok){H.appendChild(el('div','err',r.error));return}
+  if(!r.rows.length)H.appendChild(el('div','sm','No entries yet'));
+  r.rows.forEach(x=>{
+    const d=el('div','hrow');
+    d.appendChild(el('div','',(x.type==='In'?'+ ':'- ')+x.qty+'  '+x.item));
+    d.appendChild(el('div','sm',x.time+' | '+x.name+(x.note?' | '+x.note:'')));
+    H.appendChild(d);
+  });
+}
+$('a-go').onclick=async()=>{
+  const name=$('a-name').value.trim();$('a-err').textContent='';
+  if(!name){$('a-err').textContent='Enter the item name';return}
+  const r=await api({action:'add',item:name,category:$('a-cat').value,unit:$('a-unit').value,min:$('a-min').value||0,qty:$('a-qty').value||0});
+  if(!r.ok){$('a-err').textContent=r.error;return}
+  items=r.items;$('a-name').value='';renderStock();tab('stock');
+};
+if(me&&pin){api({action:'list'}).then(r=>{if(r.ok){items=r.items;showMain()}})}
+</script>
+</body>
+</html>
