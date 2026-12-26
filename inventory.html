@@ -36,6 +36,9 @@ label{font-size:13px;color:var(--m)}
 #modal.hide{display:none}
 #modal .box{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:420px}
 .hrow{border-top:1px solid var(--b);padding:9px 0;font-size:14px}
+#sync{font-size:12px;color:var(--m);min-height:16px;margin-bottom:6px}
+#toast{position:fixed;left:12px;right:12px;bottom:14px;max-width:416px;margin:0 auto;background:var(--r);color:#fff;border-radius:10px;padding:10px 14px;font-size:14px}
+#toast.hide{display:none}
 </style>
 </head>
 <body>
@@ -54,6 +57,7 @@ label{font-size:13px;color:var(--m)}
 <div id="main" class="hide">
 <div class="hd"><div><div class="t">Cumin Inventory</div><div class="s" id="who"></div></div><button id="logout">Logout</button></div>
 <div class="tabs"><button id="t-stock" class="on">Stock</button><button id="t-hist">History</button><button id="t-add">Add item</button></div>
+<div id="sync"></div>
 
 <div id="v-stock">
 <div id="lowbadge" class="badge ok"></div>
@@ -84,34 +88,63 @@ label{font-size:13px;color:var(--m)}
 <div class="row"><button id="m-cancel" style="flex:1">Cancel</button><button id="m-save" class="p" style="flex:1">Save</button></div>
 </div></div>
 
+<div id="toast" class="hide"></div>
+
 </div>
 <script>
 const API='https://script.google.com/macros/s/AKfycbxURq_o5w10UE5G6alUbuddComf7HcfARsbXDWQ2d2Rq3BnRYwm9TVRBoobNq01DKkz/exec';
 const $=id=>document.getElementById(id);
-let me=localStorage.getItem('cm_name')||'',pin=localStorage.getItem('cm_pin')||'',items=[],mv=null;
+let me=localStorage.getItem('cm_name')||'',pin=localStorage.getItem('cm_pin')||'';
+let items=[];try{items=JSON.parse(localStorage.getItem('cm_items')||'[]')}catch(e){items=[]}
+let mv=null,pending=0,chain=Promise.resolve(),toastT=null;
+
 function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function num(n){return Math.round(n*100)/100}
+function saveCache(){localStorage.setItem('cm_items',JSON.stringify(items))}
+function setSync(){$('sync').textContent=pending>0?'Saving...':''}
+function toast(t){const x=$('toast');x.textContent=t;x.classList.remove('hide');clearTimeout(toastT);toastT=setTimeout(()=>x.classList.add('hide'),6000)}
+
 async function api(p){
-  if(API.indexOf('PASTE')===0)return{ok:false,error:'Not connected to the sheet yet'};
   try{const r=await fetch(API+'?'+new URLSearchParams(Object.assign({},p,{pin:pin,name:me})));return await r.json()}
   catch(e){return{ok:false,error:'No connection, try again'}}
 }
-function num(n){return Math.round(n*100)/100}
+function refresh(){
+  return api({action:'list'}).then(r=>{
+    if(r.ok&&pending===0){items=r.items;saveCache();renderStock()}
+    return r;
+  });
+}
+function send(p){
+  pending++;setSync();
+  chain=chain.then(()=>api(p)).then(r=>{
+    pending--;setSync();
+    if(!r.ok){toast('Not saved: '+r.error);refresh();return r}
+    if(pending===0&&r.items){items=r.items;saveCache();renderStock()}
+    return r;
+  });
+  return chain;
+}
+
 function showMain(){$('login').classList.add('hide');$('main').classList.remove('hide');$('who').textContent=me;renderStock()}
 async function doLogin(){
   me=$('l-name').value.trim();pin=$('l-pin').value.trim();$('l-err').textContent='';
   if(!me||!pin){$('l-err').textContent='Enter your name and PIN';return}
+  $('l-go').disabled=true;$('l-go').textContent='Please wait...';
   const r=await api({action:'list'});
+  $('l-go').disabled=false;$('l-go').textContent='Login';
   if(!r.ok){$('l-err').textContent=r.error;return}
   localStorage.setItem('cm_name',me);localStorage.setItem('cm_pin',pin);
-  items=r.items;showMain();
+  items=r.items;saveCache();showMain();
 }
 $('l-go').onclick=doLogin;
-$('logout').onclick=()=>{localStorage.removeItem('cm_pin');location.reload()};
+$('logout').onclick=()=>{localStorage.removeItem('cm_pin');localStorage.removeItem('cm_items');location.reload()};
+
 function tab(v){
   ['stock','hist','add'].forEach(k=>{$('v-'+k).classList.toggle('hide',k!==v);$('t-'+k).classList.toggle('on',k===v)});
   if(v==='hist')loadHist();
 }
 $('t-stock').onclick=()=>tab('stock');$('t-hist').onclick=()=>tab('hist');$('t-add').onclick=()=>tab('add');
+
 function renderStock(){
   const q=$('search').value.trim().toLowerCase();
   const low=items.filter(i=>i.stock<=i.min&&i.min>0).length;
@@ -136,23 +169,25 @@ function renderStock(){
   });
 }
 $('search').oninput=renderStock;
+
 function openMove(i,t){
   mv={it:i,type:t};$('m-title').textContent=(t==='In'?'Stock in: ':'Stock out: ')+i.name+' ('+i.unit+')';
   $('m-qty').value='';$('m-note').value='';$('m-err').textContent='';$('modal').classList.remove('hide');$('m-qty').focus();
 }
 $('m-cancel').onclick=()=>$('modal').classList.add('hide');
-$('m-save').onclick=async()=>{
+$('m-save').onclick=()=>{
   const q=parseFloat($('m-qty').value);
   if(!(q>0)){$('m-err').textContent='Enter a quantity';return}
   if(mv.type==='Out'&&q>mv.it.stock&&!confirm('This is more than the stock shown ('+num(mv.it.stock)+'). Save anyway?'))return;
-  $('m-save').disabled=true;
-  const r=await api({action:'move',item:mv.it.name,type:mv.type,qty:q,note:$('m-note').value.trim()});
-  $('m-save').disabled=false;
-  if(!r.ok){$('m-err').textContent=r.error;return}
-  items=r.items;renderStock();$('modal').classList.add('hide');
+  const it=mv.it,type=mv.type,note=$('m-note').value.trim();
+  it.stock=it.stock+(type==='In'?q:-q);
+  saveCache();renderStock();$('modal').classList.add('hide');
+  send({action:'move',item:it.name,type:type,qty:q,note:note});
 };
+
 async function loadHist(){
   const H=$('hist');H.innerHTML='';H.appendChild(el('div','sm','Loading...'));
+  await chain;
   const r=await api({action:'history'});H.innerHTML='';
   if(!r.ok){H.appendChild(el('div','err',r.error));return}
   if(!r.rows.length)H.appendChild(el('div','sm','No entries yet'));
@@ -163,14 +198,25 @@ async function loadHist(){
     H.appendChild(d);
   });
 }
-$('a-go').onclick=async()=>{
+
+$('a-go').onclick=()=>{
   const name=$('a-name').value.trim();$('a-err').textContent='';
   if(!name){$('a-err').textContent='Enter the item name';return}
-  const r=await api({action:'add',item:name,category:$('a-cat').value,unit:$('a-unit').value,min:$('a-min').value||0,qty:$('a-qty').value||0});
-  if(!r.ok){$('a-err').textContent=r.error;return}
-  items=r.items;$('a-name').value='';renderStock();tab('stock');
+  if(items.some(i=>i.name.toLowerCase()===name.toLowerCase())){$('a-err').textContent='This item already exists';return}
+  const p={action:'add',item:name,category:$('a-cat').value,unit:$('a-unit').value,min:$('a-min').value||0,qty:$('a-qty').value||0};
+  items.push({name:name,category:p.category,unit:p.unit,min:Number(p.min)||0,stock:Number(p.qty)||0});
+  saveCache();$('a-name').value='';renderStock();tab('stock');
+  send(p);
 };
-if(me&&pin){api({action:'list'}).then(r=>{if(r.ok){items=r.items;showMain()}})}
+
+if(me&&pin){
+  if(items.length)showMain();
+  api({action:'list'}).then(r=>{
+    if(r.ok){items=r.items;saveCache();if($('main').classList.contains('hide'))showMain();else renderStock()}
+    else if(r.error==='Wrong PIN'){localStorage.removeItem('cm_pin');location.reload()}
+    else if(!items.length){$('l-err').textContent=r.error}
+  });
+}
 </script>
 </body>
 </html>
