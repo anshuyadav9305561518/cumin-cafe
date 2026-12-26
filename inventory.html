@@ -17,7 +17,7 @@ label{font-size:13px;color:var(--m)}
 .hd .t{font-size:19px;font-weight:600}.hd .s{font-size:12px;color:#d8d0b8}
 .hd button{background:transparent;color:var(--c);border-color:#6b7a5c;padding:6px 10px;font-size:13px}
 .tabs{display:flex;gap:6px;margin-bottom:10px}
-.tabs button{flex:1;border-radius:20px;font-size:14px}
+.tabs button{flex:1;border-radius:20px;font-size:13px;padding:9px 4px}
 .tabs button.on{background:var(--g);color:var(--c);border-color:var(--g)}
 .card{background:#fff;border:1px solid var(--b);border-radius:12px;padding:12px;margin-bottom:8px}
 .card.low{border-color:#e8a29d;background:var(--rb)}
@@ -30,15 +30,13 @@ label{font-size:13px;color:var(--m)}
 .err{color:var(--r);font-size:13px;min-height:18px;margin-top:6px}
 .badge{background:var(--rb);color:var(--r);border-radius:10px;padding:8px 12px;font-size:14px;margin-bottom:10px}
 .ok{background:#e8f3e6;color:#1e6b2e}
-.hide{display:none}
+.hide{display:none!important}
 .form{display:flex;flex-direction:column;gap:10px}
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:12px}
-#modal.hide{display:none}
-#modal .box{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:420px}
+#modal .box{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:420px;max-height:92vh;overflow:auto}
 .hrow{border-top:1px solid var(--b);padding:9px 0;font-size:14px}
 #sync{font-size:12px;color:var(--m);min-height:16px;margin-bottom:6px}
 #toast{position:fixed;left:12px;right:12px;bottom:14px;max-width:416px;margin:0 auto;background:var(--r);color:#fff;border-radius:10px;padding:10px 14px;font-size:14px}
-#toast.hide{display:none}
 </style>
 </head>
 <body>
@@ -56,7 +54,7 @@ label{font-size:13px;color:var(--m)}
 
 <div id="main" class="hide">
 <div class="hd"><div><div class="t">Cumin Inventory</div><div class="s" id="who"></div></div><button id="logout">Logout</button></div>
-<div class="tabs"><button id="t-stock" class="on">Stock</button><button id="t-hist">History</button><button id="t-add">Add item</button></div>
+<div class="tabs"><button id="t-stock" class="on">Stock</button><button id="t-bills">Bills</button><button id="t-hist">History</button><button id="t-add">Add item</button></div>
 <div id="sync"></div>
 
 <div id="v-stock">
@@ -64,6 +62,8 @@ label{font-size:13px;color:var(--m)}
 <input id="search" type="search" placeholder="Search item" style="margin-bottom:10px">
 <div id="list"></div>
 </div>
+
+<div id="v-bills" class="hide"><div id="bills"></div></div>
 
 <div id="v-hist" class="hide"><div id="hist"></div></div>
 
@@ -83,6 +83,12 @@ label{font-size:13px;color:var(--m)}
 <div id="modal" class="hide"><div class="box form">
 <div class="nm" id="m-title"></div>
 <div><label for="m-qty">Quantity</label><input id="m-qty" type="number" inputmode="decimal"></div>
+<div id="m-in" class="form">
+<div><label for="m-vendor">Vendor (who you bought from)</label><input id="m-vendor" type="text" list="vendors" autocomplete="off"><datalist id="vendors"></datalist></div>
+<div><label for="m-inv">Invoice / bill no</label><input id="m-inv" type="text"></div>
+<div><label for="m-date">Bill date</label><input id="m-date" type="date"></div>
+<div><label for="m-rate">Rate per unit (optional)</label><input id="m-rate" type="number" inputmode="decimal"></div>
+</div>
 <div><label for="m-note">Note (optional)</label><input id="m-note" type="text"></div>
 <div class="err" id="m-err"></div>
 <div class="row"><button id="m-cancel" style="flex:1">Cancel</button><button id="m-save" class="p" style="flex:1">Save</button></div>
@@ -96,6 +102,7 @@ const API='https://script.google.com/macros/s/AKfycbxURq_o5w10UE5G6alUbuddComf7H
 const $=id=>document.getElementById(id);
 let me=localStorage.getItem('cm_name')||'',pin=localStorage.getItem('cm_pin')||'';
 let items=[];try{items=JSON.parse(localStorage.getItem('cm_items')||'[]')}catch(e){items=[]}
+let vendors=[];try{vendors=JSON.parse(localStorage.getItem('cm_vendors')||'[]')}catch(e){vendors=[]}
 let mv=null,pending=0,chain=Promise.resolve(),toastT=null;
 
 function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
@@ -103,6 +110,14 @@ function num(n){return Math.round(n*100)/100}
 function saveCache(){localStorage.setItem('cm_items',JSON.stringify(items))}
 function setSync(){$('sync').textContent=pending>0?'Saving...':''}
 function toast(t){const x=$('toast');x.textContent=t;x.classList.remove('hide');clearTimeout(toastT);toastT=setTimeout(()=>x.classList.add('hide'),6000)}
+function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function setVendors(v){
+  if(!v)return;
+  vendors=v;localStorage.setItem('cm_vendors',JSON.stringify(v));
+  const dl=$('vendors');dl.innerHTML='';
+  v.forEach(x=>{const o=document.createElement('option');o.value=x;dl.appendChild(o)});
+}
+setVendors(vendors);
 
 async function api(p){
   try{const r=await fetch(API+'?'+new URLSearchParams(Object.assign({},p,{pin:pin,name:me})));return await r.json()}
@@ -110,7 +125,7 @@ async function api(p){
 }
 function refresh(){
   return api({action:'list'}).then(r=>{
-    if(r.ok&&pending===0){items=r.items;saveCache();renderStock()}
+    if(r.ok&&pending===0){items=r.items;setVendors(r.vendors);saveCache();renderStock()}
     return r;
   });
 }
@@ -119,7 +134,7 @@ function send(p){
   chain=chain.then(()=>api(p)).then(r=>{
     pending--;setSync();
     if(!r.ok){toast('Not saved: '+r.error);refresh();return r}
-    if(pending===0&&r.items){items=r.items;saveCache();renderStock()}
+    if(pending===0&&r.items){items=r.items;setVendors(r.vendors);saveCache();renderStock()}
     return r;
   });
   return chain;
@@ -134,16 +149,17 @@ async function doLogin(){
   $('l-go').disabled=false;$('l-go').textContent='Login';
   if(!r.ok){$('l-err').textContent=r.error;return}
   localStorage.setItem('cm_name',me);localStorage.setItem('cm_pin',pin);
-  items=r.items;saveCache();showMain();
+  items=r.items;setVendors(r.vendors);saveCache();showMain();
 }
 $('l-go').onclick=doLogin;
 $('logout').onclick=()=>{localStorage.removeItem('cm_pin');localStorage.removeItem('cm_items');location.reload()};
 
 function tab(v){
-  ['stock','hist','add'].forEach(k=>{$('v-'+k).classList.toggle('hide',k!==v);$('t-'+k).classList.toggle('on',k===v)});
+  ['stock','bills','hist','add'].forEach(k=>{$('v-'+k).classList.toggle('hide',k!==v);$('t-'+k).classList.toggle('on',k===v)});
   if(v==='hist')loadHist();
+  if(v==='bills')loadBills();
 }
-$('t-stock').onclick=()=>tab('stock');$('t-hist').onclick=()=>tab('hist');$('t-add').onclick=()=>tab('add');
+$('t-stock').onclick=()=>tab('stock');$('t-bills').onclick=()=>tab('bills');$('t-hist').onclick=()=>tab('hist');$('t-add').onclick=()=>tab('add');
 
 function renderStock(){
   const q=$('search').value.trim().toLowerCase();
@@ -171,18 +187,32 @@ function renderStock(){
 $('search').oninput=renderStock;
 
 function openMove(i,t){
-  mv={it:i,type:t};$('m-title').textContent=(t==='In'?'Stock in: ':'Stock out: ')+i.name+' ('+i.unit+')';
-  $('m-qty').value='';$('m-note').value='';$('m-err').textContent='';$('modal').classList.remove('hide');$('m-qty').focus();
+  mv={it:i,type:t};
+  $('m-title').textContent=(t==='In'?'Stock in: ':'Stock out: ')+i.name+' ('+i.unit+')';
+  $('m-qty').value='';$('m-note').value='';$('m-err').textContent='';
+  $('m-in').classList.toggle('hide',t!=='In');
+  if(t==='In'){
+    $('m-vendor').value=localStorage.getItem('cm_vendor')||'';
+    $('m-inv').value='';$('m-date').value=todayStr();$('m-rate').value='';
+  }
+  $('modal').classList.remove('hide');$('m-qty').focus();
 }
 $('m-cancel').onclick=()=>$('modal').classList.add('hide');
 $('m-save').onclick=()=>{
   const q=parseFloat($('m-qty').value);
   if(!(q>0)){$('m-err').textContent='Enter a quantity';return}
-  if(mv.type==='Out'&&q>mv.it.stock&&!confirm('This is more than the stock shown ('+num(mv.it.stock)+'). Save anyway?'))return;
-  const it=mv.it,type=mv.type,note=$('m-note').value.trim();
+  const it=mv.it,type=mv.type;
+  const p={action:'move',item:it.name,type:type,qty:q,note:$('m-note').value.trim()};
+  if(type==='In'){
+    const vendor=$('m-vendor').value.trim();
+    if(!vendor){$('m-err').textContent='Enter the vendor name';return}
+    p.vendor=vendor;p.invoice=$('m-inv').value.trim();p.billdate=$('m-date').value||todayStr();p.rate=$('m-rate').value||'';
+    localStorage.setItem('cm_vendor',vendor);
+  }
+  if(type==='Out'&&q>it.stock&&!confirm('This is more than the stock shown ('+num(it.stock)+'). Save anyway?'))return;
   it.stock=it.stock+(type==='In'?q:-q);
   saveCache();renderStock();$('modal').classList.add('hide');
-  send({action:'move',item:it.name,type:type,qty:q,note:note});
+  send(p);
 };
 
 async function loadHist(){
@@ -199,6 +229,29 @@ async function loadHist(){
   });
 }
 
+async function loadBills(){
+  const H=$('bills');H.innerHTML='';H.appendChild(el('div','sm','Loading...'));
+  await chain;
+  const r=await api({action:'purchases'});H.innerHTML='';
+  if(!r.ok){H.appendChild(el('div','err',r.error));return}
+  if(!r.rows.length){H.appendChild(el('div','sm','No bills yet'));return}
+  const groups=[],map={};
+  r.rows.forEach(x=>{
+    const k=x.date+'|'+x.invoice+'|'+x.vendor;
+    if(!map[k]){map[k]={date:x.date,invoice:x.invoice,vendor:x.vendor,lines:[],total:0};groups.push(map[k])}
+    map[k].lines.push(x);map[k].total+=Number(x.amount)||0;
+  });
+  groups.forEach(g=>{
+    const c=el('div','card');
+    c.appendChild(el('div','nm',g.date+(g.invoice?'  |  Bill '+g.invoice:'')));
+    c.appendChild(el('div','sm',g.vendor+(g.total?'  |  Total Rs. '+num(g.total):'')));
+    g.lines.forEach(x=>{
+      c.appendChild(el('div','hrow',x.qty+' '+x.unit+'  '+x.item+(Number(x.amount)?'  -  Rs. '+num(Number(x.amount)):'')));
+    });
+    H.appendChild(c);
+  });
+}
+
 $('a-go').onclick=()=>{
   const name=$('a-name').value.trim();$('a-err').textContent='';
   if(!name){$('a-err').textContent='Enter the item name';return}
@@ -212,7 +265,7 @@ $('a-go').onclick=()=>{
 if(me&&pin){
   if(items.length)showMain();
   api({action:'list'}).then(r=>{
-    if(r.ok){items=r.items;saveCache();if($('main').classList.contains('hide'))showMain();else renderStock()}
+    if(r.ok){items=r.items;setVendors(r.vendors);saveCache();if($('main').classList.contains('hide'))showMain();else renderStock()}
     else if(r.error==='Wrong PIN'){localStorage.removeItem('cm_pin');location.reload()}
     else if(!items.length){$('l-err').textContent=r.error}
   });
