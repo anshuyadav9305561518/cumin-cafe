@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cumin Reports</title>
+<style>
+body{margin:0 auto;max-width:640px;padding:12px;font-family:system-ui,sans-serif;background:#faf7ef;color:#1f261a}
+h1{background:#2f3b25;color:#f3ecd9;margin:0 0 10px;padding:14px;border-radius:12px;font-size:19px}
+button,input,select{box-sizing:border-box;font:inherit;padding:9px 12px;border:1px solid #d8d0b8;border-radius:8px;background:#fff;color:inherit}
+.card{background:#fff;border:1px solid #e2dcc8;border-radius:12px;padding:12px;margin-bottom:8px}
+.card input,.card select{width:100%;margin-bottom:8px}
+.track{background:#eee8d6;border-radius:4px;margin:2px 0 8px}.fill{background:#2f3b25;height:8px;border-radius:4px}
+#msg{color:#b3261e;min-height:18px}
+</style></head><body>
+<h1>Cumin Reports</h1>
+<div id="login" class="card"><input id="pin" type="password" placeholder="PIN"><button id="go">Login</button></div>
+<div id="app" hidden>
+<div class="card"><b>Add expense</b>
+<select id="cat"><option>Rent</option><option>Salary</option><option>Utilities</option><option>Gas</option><option>Kitchen</option><option>Vendor</option><option>Other</option></select>
+<input id="amt" type="number" inputmode="decimal" placeholder="Amount (Rs.)"><input id="note" placeholder="Note"><button id="save">Save expense</button></div>
+<input id="month" type="month"><div id="view"></div>
+</div>
+<div id="msg"></div>
+<script>
+const API='https://script.google.com/macros/s/AKfycbxURq_o5w10UE5G6alUbuddComf7HcfARsbXDWQ2d2Rq3BnRYwm9TVRBoobNq01DKkz/exec';
+const $=i=>document.getElementById(i);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+let pin=localStorage.getItem('cm_pin')||'';
+const d=new Date();$('month').value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+const rs=n=>'Rs. '+Math.round(n);
+async function load(extra){
+  $('msg').textContent='Loading...';
+  try{
+    const r=await (await fetch(API+'?'+new URLSearchParams(Object.assign({action:'report',pin,month:$('month').value},extra)))).json();
+    if(!r.ok||!r.today){$('msg').textContent=r.error||'Script update pending';return false}
+    localStorage.setItem('cm_pin',pin);$('login').hidden=true;$('app').hidden=false;$('msg').textContent='';draw(r);return true;
+  }catch(e){$('msg').textContent='No connection';return false}
+}
+function bars(title,obj,fmt){
+  const c=el('div','card');c.append(el('b','',title));
+  const list=Object.entries(obj),max=Math.max(1,...list.map(x=>x[1]));
+  if(!list.length)c.append(el('div','','No data'));
+  list.forEach(([k,v])=>{const t=el('div','track'),f=el('div','fill');f.style.width=(v/max*100)+'%';t.append(f);c.append(el('div','',k+' | '+fmt(v)),t)});
+  return c;
+}
+function draw(r){
+  const V=$('view');V.innerHTML='';
+  [['Today',r.today],['This month',r.total]].forEach(([n,t])=>{
+    const c=el('div','card');c.append(el('b','',n),el('div','','Sales '+rs(t.sales)+' ('+t.orders+' orders)'),el('div','','Expense '+rs(t.expense)),el('b','','Profit '+rs(t.sales-t.expense)));V.append(c)});
+  V.append(bars('Today sales by hour',r.hours,rs),bars('Top items',Object.fromEntries(r.top),v=>v+' sold'),bars('Expenses by category',r.cats,rs),bars('Payments',r.pay,rs));
+}
+$('go').onclick=()=>{pin=$('pin').value.trim();load()};
+$('month').onchange=()=>load();
+$('save').onclick=async()=>{
+  const amount=Number($('amt').value);
+  if(!(amount>0)){$('msg').textContent='Enter the amount';return}
+  $('save').disabled=true;
+  if(await load({action:'expense',cat:$('cat').value,amount,note:$('note').value})){$('amt').value='';$('note').value=''}
+  $('save').disabled=false;
+};
+if(pin)load();
+</script></body></html>
