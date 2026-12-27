@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cumin Back Office</title>
+<style>
+body{margin:0 auto;max-width:640px;padding:12px;font-family:system-ui,sans-serif;background:#faf7ef;color:#1f261a}
+h1{background:#2f3b25;color:#f3ecd9;margin:0 0 10px;padding:14px;border-radius:12px;font-size:19px}
+button,input,a.b{font:inherit;padding:9px 12px;border:1px solid #d8d0b8;border-radius:8px;background:#fff;color:inherit;text-decoration:none}
+button.on{background:#2f3b25;color:#f3ecd9}
+input{box-sizing:border-box;width:100%;margin-bottom:8px}
+.bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.card{background:#fff;border:1px solid #e2dcc8;border-radius:12px;padding:12px;margin-bottom:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.big{font-size:24px;font-weight:700}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.off{color:#b3261e;border-color:#e8a29d}
+#msg{color:#b3261e;min-height:18px}
+</style></head><body>
+<h1>Cumin Back Office</h1>
+<div id="login" class="card"><input id="pin" type="password" placeholder="PIN"><button id="go">Login</button></div>
+<div id="app" hidden>
+<div class="bar"><button data-v="dash">Dashboard</button><button data-v="orders">Orders</button><button data-v="menu">Menu</button><a class="b" href="inventory.html">Inventory</a></div>
+<div id="view"></div>
+</div>
+<div id="msg"></div>
+<script>
+const API='https://script.google.com/macros/s/AKfycbxURq_o5w10UE5G6alUbuddComf7HcfARsbXDWQ2d2Rq3BnRYwm9TVRBoobNq01DKkz/exec';
+const $=i=>document.getElementById(i);
+let pin=localStorage.getItem('cm_pin')||'',view='dash',data={orders:[],menu:[]};
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const btn=(x,f,c)=>{const b=el('button',c,x);b.onclick=f;return b};
+async function load(extra){
+  $('msg').textContent='';
+  try{
+    const r=await (await fetch(API+'?'+new URLSearchParams(Object.assign({action:'admin',pin:pin},extra)))).json();
+    if(!r.ok){$('msg').textContent=r.error;return false}
+    if(!r.menu){$('msg').textContent='Script update pending: paste Orders.gs and redeploy';return false}
+    data=r;localStorage.setItem('cm_pin',pin);$('login').hidden=true;$('app').hidden=false;draw();return true;
+  }catch(e){$('msg').textContent='No connection';return false}
+}
+function draw(){
+  const V=$('view');
+  if(V.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;
+  V.innerHTML='';
+  document.querySelectorAll('[data-v]').forEach(b=>b.className=b.dataset.v===view?'on':'');
+  const today=data.orders.filter(o=>o.today);
+  if(view==='dash'){
+    const good=today.filter(o=>o.status!=='Cancelled'),count=s=>today.filter(o=>o.status===s).length;
+    const g=el('div','grid');
+    [['Orders today',today.length],['Sales today','Rs. '+good.reduce((s,o)=>s+o.total,0)],['New',count('New')],['Preparing',count('Preparing')],['Delivered',count('Delivered')],['Cancelled',count('Cancelled')],['Out of stock items',data.menu.filter(m=>!m.available).length]].forEach(x=>{
+      const c=el('div','card');c.append(el('div','',x[0]),el('div','big',x[1]));g.append(c)});
+    V.append(g);
+  }
+  if(view==='orders'){
+    if(!data.orders.length)V.append(el('p','','No orders yet'));
+    data.orders.forEach(o=>{
+      const c=el('div','card');
+      c.append(el('b','',o.token+' | Rs. '+o.total+' | '+o.status),el('div','',o.time+' | '+o.name+' | '+o.phone),el('div','',o.address),el('div','',o.items));
+      const bar=el('div','bar');
+      ['Preparing','Delivered','Cancelled'].forEach(s=>bar.append(btn(s,()=>load({action:'status',row:o.row,status:s}),o.status===s?'on':'')));
+      c.append(bar);V.append(c)});
+  }
+  if(view==='menu'){
+    const f=el('div','card');
+    const inp=['Category','Item name','Price (small, for pizza)','Medium price (pizza only)'].map(p=>{const i=el('input');i.placeholder=p;f.append(i);return i});
+    f.append(btn('Add new item',async()=>{
+      const [cat,name,price,price2]=inp.map(i=>i.value.trim());
+      if(!cat||!name||!(Number(price)>0)){$('msg').textContent='Enter category, name and price';return}
+      document.activeElement.blur();
+      if(await load({action:'additem',cat,name,price,price2}))inp.forEach(i=>i.value='');
+    }));
+    V.append(f);
+    data.menu.forEach(m=>{
+      const r=el('div','card row');
+      r.append(el('div','',m.cat+' | '+m.name+' | Rs. '+m.price+(m.price2?' / '+m.price2:'')),
+        btn(m.available?'Available':'Out of stock',()=>load({action:'toggle',row:m.row,on:m.available?0:1}),m.available?'':'off'));
+      V.append(r)});
+  }
+}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;draw()});
+$('go').onclick=()=>{pin=$('pin').value.trim();load()};
+if(pin)load();
+setInterval(()=>{if(!$('app').hidden&&view!=='menu')load()},30000);
+</script></body></html>
