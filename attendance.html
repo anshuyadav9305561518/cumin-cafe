@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cumin Attendance</title>
+<style>
+body{margin:0 auto;max-width:640px;padding:12px;font-family:system-ui,sans-serif;background:#faf7ef;color:#1f261a}
+h1{background:#2f3b25;color:#f3ecd9;margin:0 0 10px;padding:14px;border-radius:12px;font-size:19px}
+button,input{font:inherit;padding:9px 12px;border:1px solid #d8d0b8;border-radius:8px;background:#fff;color:inherit}
+.card{background:#fff;border:1px solid #e2dcc8;border-radius:12px;padding:12px;margin-bottom:8px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#msg{color:#b3261e;min-height:18px}
+</style></head><body>
+<h1>Cumin Attendance</h1>
+<div id="login" class="card"><input id="pin" type="password" placeholder="Owner or Manager PIN"> <button id="go">Login</button></div>
+<div id="app" hidden><div class="card"><input id="name" placeholder="New staff name"> <button id="add">Add</button></div><div id="view"></div></div>
+<div id="msg"></div>
+<script>
+const API='https://script.google.com/macros/s/AKfycbxURq_o5w10UE5G6alUbuddComf7HcfARsbXDWQ2d2Rq3BnRYwm9TVRBoobNq01DKkz/exec';
+const $=i=>document.getElementById(i);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+let pin=localStorage.getItem('cm_pin')||'';
+async function load(extra){
+  $('msg').textContent='Loading...';
+  try{
+    const r=await (await fetch(API+'?'+new URLSearchParams(Object.assign({action:'att',pin},extra)))).json();
+    if(!r.ok||!r.staff){$('msg').textContent=r.error||'Script update pending';return false}
+    localStorage.setItem('cm_pin',pin);$('login').hidden=true;$('app').hidden=false;$('msg').textContent='';draw(r.staff);return true;
+  }catch(e){$('msg').textContent='No connection';return false}
+}
+function draw(list){
+  const V=$('view');V.innerHTML='';
+  V.append(el('p','',list.filter(s=>s.in).length+' / '+list.length+' present today'));
+  list.forEach(s=>{
+    const c=el('div','card row'),info=el('div');
+    info.append(el('b','',s.name),el('div','','In '+(s.in||'-')+' | Out '+(s.out||'-')+' | '+s.days+' days this month'));
+    c.append(info);
+    if(!s.out){
+      const type=s.in?'out':'in',b=el('button','',s.in?'Check out':'Check in');
+      b.onclick=()=>{b.disabled=true;load({type,staff:s.name})};
+      c.append(b);
+    }
+    V.append(c);
+  });
+}
+$('go').onclick=()=>{pin=$('pin').value.trim();load()};
+$('add').onclick=async()=>{
+  const n=$('name').value.trim();
+  if(n&&await load({type:'new',staff:n}))$('name').value='';
+};
+if(pin)load();
+</script></body></html>
