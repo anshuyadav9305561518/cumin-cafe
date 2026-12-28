@@ -26,7 +26,7 @@
 ## 🍽️ All Day Menu
 
 <p align="center">
-  <img src="file_00000000044e4820894a95914f64980b.png" alt="Cumin - The Green Bistro All Day Menu" width="100%" />
+  <img src="file_0000000044e48208964a95914f64980b.png" alt="Cumin - The Green Bistro All Day Menu" width="100%" />
 </p>
 
 ### ✨ Menu Highlights
