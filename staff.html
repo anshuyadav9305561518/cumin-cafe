@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Cumin Staff Portal</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f3f7f0;
+    color: #263b2c;
+}
+
+header {
+    background: #244b32;
+    color: white;
+    padding: 35px 20px;
+    text-align: center;
+}
+
+header h1 {
+    margin: 0;
+    font-size: 32px;
+}
+
+header p {
+    margin-top: 10px;
+}
+
+.container {
+    max-width: 1050px;
+    margin: 45px auto;
+    padding: 20px;
+}
+
+.container h2 {
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+.cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 22px;
+}
+
+.card {
+    background: white;
+    padding: 30px 20px;
+    border-radius: 15px;
+    text-align: center;
+    box-shadow: 0 4px 15px #00000012;
+}
+
+.icon {
+    font-size: 45px;
+}
+
+.card h3 {
+    margin: 18px 0 10px;
+}
+
+.card p {
+    color: #666;
+    min-height: 40px;
+}
+
+.card a {
+    display: block;
+    margin-top: 20px;
+    padding: 13px;
+    background: #326b45;
+    color: white;
+    text-decoration: none;
+    border-radius: 8px;
+    font-weight: bold;
+}
+
+.card a:hover {
+    background: #1d452b;
+}
+
+footer {
+    text-align: center;
+    padding: 25px;
+    color: #777;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>🌿 CUMIN</h1>
+    <p>Restaurant Staff Management Portal</p>
+    <p>Welcome to Cumin Staff Dashboard</p>
+</header>
+
+<div class="container">
+
+    <h2>Management Systems</h2>
+
+    <div class="cards">
+
+        <div class="card">
+            <div class="icon">🧾</div>
+            <h3>POS System</h3>
+            <p>Manage billing and restaurant orders.</p>
+            <a href="pos.html">Open POS</a>
+        </div>
+
+        <div class="card">
+            <div class="icon">⚙️</div>
+            <h3>Admin Panel</h3>
+            <p>Manage restaurant administration.</p>
+            <a href="admin.html">Open Admin</a>
+        </div>
+
+        <div class="card">
+            <div class="icon">📊</div>
+            <h3>Reports & Analytics</h3>
+            <p>View sales and business reports.</p>
+            <a href="report.html">Open Reports</a>
+        </div>
+
+    </div>
+</div>
+
+<footer>
+    © 2026 CUMIN | Restaurant Management System
+</footer>
+
+</body>
+</html>
