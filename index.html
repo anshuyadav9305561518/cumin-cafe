@@ -1,151 +1,227 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cumin POS Portal</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <style>
-        .tab-section { display: none; }
-        .tab-section.active { display: block; }
-        .nav-item.active { color: #1e40af; font-weight: bold; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cumin, The green bistro - Order Online</title>
+<style>
+:root{--green:#2f3b25;--cream:#f3ecd9;--cream2:#d8d0b8;--bg:#faf7ef;--text:#1f261a;--muted:#6b705f;--border:#e2dcc8;--danger:#b3261e;--wa:#25d366}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
+#app{max-width:420px;margin:0 auto;padding:12px 12px 90px}
+.header{background:var(--green);color:var(--cream);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+.header .t{font-size:20px;font-weight:600}
+.header .s{font-size:12px;color:var(--cream2)}
+button{font:inherit;cursor:pointer;border:1px solid var(--border);background:#fff;color:var(--text);border-radius:8px;padding:9px 14px}
+button.primary{background:var(--green);color:var(--cream);border-color:var(--green)}
+button.wa{background:var(--wa);color:#fff;border-color:var(--wa);font-weight:600}
+input{font:inherit;width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:#fff}
+label{font-size:13px;color:var(--muted)}
+.err{font-size:13px;color:var(--danger);min-height:16px}
+#cat-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:10px}
+#cat-tabs button{white-space:nowrap;font-size:13px;padding:7px 12px;border-radius:20px}
+#cat-tabs button.on{background:var(--green);color:var(--cream);border-color:var(--green)}
+.row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
+.nm{font-size:15px}
+.pr{font-size:12px;color:var(--muted)}
+.ctrl{display:flex;align-items:center;gap:8px}
+.ctrl button{width:30px;height:30px;padding:0;border-radius:50%}
+.ctrl span{min-width:16px;text-align:center;font-size:14px}
+.sub{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+.sub .l{font-size:13px;color:var(--muted)}
+#cart-bar{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:12px;width:calc(100% - 24px);max-width:396px;background:var(--green);color:var(--cream);border-radius:12px;padding:10px 14px;align-items:center;justify-content:space-between;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#cart-bar .c{font-size:12px;color:var(--cream2)}
+#cart-bar .tt{font-size:17px;font-weight:600}
+#cart-next{background:var(--cream);color:var(--green);border:none;font-weight:600}
+pre{background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px;font-size:13px;line-height:1.6;white-space:pre-wrap;margin:0;font-family:ui-monospace,Menlo,Consolas,monospace}
+.btns{display:flex;gap:8px;margin-top:14px}
+.btns button{flex:1}
+.hide{display:none}
+h3{margin:1rem 0 .5rem}
+.form{display:flex;flex-direction:column;gap:10px}
+.two{display:flex;gap:8px}.two>div{flex:1}
+.note{font-size:13px;color:var(--muted);margin-top:8px}
+</style>
 </head>
-<body class="bg-gray-100 font-sans pb-20">
+<body>
+<div id="app">
+<div class="header"><div class="t">Cumin</div><div class="s">the green bistro</div></div>
 
-    <!-- Header -->
-    <header class="bg-white p-4 shadow-md flex justify-between items-center">
-        <h1 class="text-xl font-bold">Cumin POS System</h1>
-        <span id="shop-status" class="text-xs bg-green-100 text-green-700 font-semibold px-2.5 py-1 rounded-full">Open</span>
-    </header>
+<div id="step-menu">
+<div id="cat-tabs"></div>
+<div id="menu-list"></div>
+</div>
 
-    <!-- Main Container -->
-    <main class="max-w-md mx-auto p-4">
-        
-        <!-- HOME TAB -->
-        <section id="tab-home" class="tab-section active">
-            <h2 class="text-xl font-bold mb-4">Live Dashboard</h2>
-            <div class="grid grid-cols-2 gap-3 mb-6">
-                <div class="bg-white p-4 rounded-lg shadow">
-                    <p class="text-gray-500 text-sm">New Orders</p>
-                    <p id="stat-new" class="text-2xl font-bold">0</p>
-                </div>
-                <div class="bg-white p-4 rounded-lg shadow">
-                    <p class="text-gray-500 text-sm">Preparing</p>
-                    <p id="stat-preparing" class="text-2xl font-bold">0</p>
-                </div>
-                <div class="bg-white p-4 rounded-lg shadow">
-                    <p class="text-gray-500 text-sm">Delivered</p>
-                    <p id="stat-delivered" class="text-2xl font-bold">0</p>
-                </div>
-                <div class="bg-white p-4 rounded-lg shadow">
-                    <p class="text-gray-500 text-sm">Out of Stock</p>
-                    <p id="stat-oos" class="text-2xl font-bold">0</p>
-                </div>
-            </div>
-            <button onclick="switchTab('tab-orders')" class="w-full bg-blue-600 text-white font-semibold py-3 rounded-lg shadow">
-                View Active Orders
-            </button>
-        </section>
+<div id="step-address" class="hide">
+<h3>Delivery details</h3>
+<div class="form">
+<div><label for="f-name">Name</label><input id="f-name" type="text" autocomplete="name"><div id="e-name" class="err"></div></div>
+<div><label for="f-phone">Phone</label><input id="f-phone" type="tel" autocomplete="tel"><div id="e-phone" class="err"></div></div>
+<div class="two"><div><label for="f-villa">Villa no.</label><input id="f-villa" type="text"></div><div><label for="f-phase">Phase no.</label><input id="f-phase" type="text"></div></div>
+<div id="e-loc" class="err"></div>
+<div><label for="f-landmark">Landmark (optional)</label><input id="f-landmark" type="text"></div>
+</div>
+<div class="btns"><button id="back-to-menu">Back</button><button id="go-summary" class="primary">Review order</button></div>
+</div>
 
-        <!-- ORDERS TAB -->
-        <section id="tab-orders" class="tab-section">
-            <h2 class="text-xl font-bold mb-4">Live Order Tracking</h2>
-            <div id="orders-list" class="space-y-4">
-                <p class="text-gray-500 text-center py-8">No active orders right now.</p>
-            </div>
-        </section>
+<div id="step-summary" class="hide">
+<h3>Order slip</h3>
+<pre id="receipt"></pre>
+<div class="note">Tap the button below. WhatsApp will open with this order ready to send. Just press send there.</div>
+<div class="btns"><button id="back-to-address">Back</button><button id="send-wa" class="wa">Send on WhatsApp</button></div>
+</div>
 
-        <!-- MENU TAB -->
-        <section id="tab-menu" class="tab-section">
-            <h2 class="text-xl font-bold mb-4">Menu Availability</h2>
-            <div id="menu-list" class="bg-white rounded-lg shadow divide-y">
-                <!-- Example Row -->
-                <div class="flex justify-between items-center p-4">
-                    <div>
-                        <p class="font-medium">Onion Rings</p>
-                        <p class="text-sm text-gray-500">₹250.0</p>
-                    </div>
-                    <button class="bg-blue-600 text-white px-4 py-1.5 rounded-full text-sm font-semibold">Active</button>
-                </div>
-            </div>
-        </section>
+<div id="cart-bar">
+<div><div class="c" id="cart-count">0 items</div><div class="tt" id="cart-total">Rs. 0</div></div>
+<button id="cart-next">Next</button>
+</div>
+</div>
 
-        <!-- QR TAB -->
-        <section id="tab-qr" class="tab-section">
-            <h2 class="text-xl font-bold mb-4">QR & Spots</h2>
-            <div class="bg-white p-6 rounded-lg shadow text-center">
-                <p class="text-gray-600 mb-4">Merchant QR Code</p>
-                <div class="w-48 h-48 bg-gray-100 mx-auto border flex items-center justify-center font-mono text-xs">
-                    [ QR Image Placeholder ]
-                </div>
-                <button class="mt-4 w-full border border-blue-600 text-blue-600 font-semibold py-2 rounded-lg">
-                    Print QR
-                </button>
-            </div>
-        </section>
+<script>
+const WA_NUMBER='918123638787';
+const MENU={
+"Salads":[["Caesar",280],["Sauteed Vegetables",280],["Cucumber & Peanuts",250],["Greek Feta",300],["Tossed",250],["Grilled Paneer",300]],
+"Sandwiches":[["Peri Peri Grilled",160],["Veg Cheese Grilled",180],["Cheese Corn",180],["Club",240]],
+"Garlic breads":[["Cheesy",250],["American",300],["Stuffed",280],["Cheesy Stick",280],["Caramelised Onion N Cheese",320]],
+"Appetizers":[["Onion Rings",260],["Mozzarella Sticks",300],["Cheese Croquettes",280],["Classic Nachos",320],["Veg Party Platter",750]],
+"Fries":[["Regular",120],["Peri Peri",150],["Cheesy",200]],
+"Tacos":[["Cheesy Paneer",300],["Veg",280]],
+"Wraps":[["Cheese Corn",250],["Mexican",280],["Tandoori Paneer",320]],
+"Soups":[["Creamy Tomato",220],["Broccoli Almond",250]],
+"Pizzas":[["Margherita",{S:280,M:380}],["Classic Italian",{S:320,M:420}],["Cheese Corn",{S:300,M:400}],["Tandoori Paneer",{S:320,M:420}],["Cumin Special Veg Delight",{S:350,M:450}],["Chef's Special",{S:320,M:420}],["Caprese Basil & Tomato",{S:300,M:400}]],
+"Burgers":[["Peri Peri",180],["Veg Cheese",180],["Mexican",200],["Spicy Paneer",250],["Korean Spicy",250],["Loaded Cheese",280]],
+"Pastas":[["Baked Pink Sauce",320,"pasta"],["Arrabbiata",300,"pasta"],["Alfredo",340,"pasta"],["Creamy Pesto",340,"pasta"],["Aglio-e-Olio",320,"pasta"]],
+"Wedges":[["Regular",150],["Peri Peri",180],["Cheesy",180]],
+"Chaats":[["Papdi",140],["Aalu Tikki",160]]
+};
+const cats=Object.keys(MENU);
+let activeCat=cats[0];
+const cart={};
+let orderToken=null;
+const $=id=>document.getElementById(id);
 
-        <!-- MORE TAB -->
-        <section id="tab-more" class="tab-section">
-            <h2 class="text-xl font-bold mb-4">Settings & Profile</h2>
-            <ul class="bg-white rounded-lg shadow divide-y text-gray-700">
-                <li class="p-4 flex justify-between items-center">
-                    <span>Shop Profile</span>
-                    <span class="text-gray-400">&gt;</span>
-                </li>
-                <li class="p-4 flex justify-between items-center">
-                    <span>Settings</span>
-                    <span class="text-gray-400">&gt;</span>
-                </li>
-                <li class="p-4 flex justify-between items-center">
-                    <span>Staff Directory</span>
-                    <span class="text-gray-400">&gt;</span>
-                </li>
-            </ul>
-        </section>
-
-    </main>
-
-    <!-- FIXED BOTTOM NAV -->
-    <nav class="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 flex justify-around py-3 shadow-lg z-50">
-        <button onclick="switchTab('tab-home')" class="nav-item active flex flex-col items-center">
-            <span class="text-xs">Home</span>
-        </button>
-        <button onclick="switchTab('tab-orders')" class="nav-item flex flex-col items-center">
-            <span class="text-xs">Orders</span>
-        </button>
-        <button onclick="switchTab('tab-menu')" class="nav-item flex flex-col items-center">
-            <span class="text-xs">Menu</span>
-        </button>
-        <button onclick="switchTab('tab-qr')" class="nav-item flex flex-col items-center">
-            <span class="text-xs">QR</span>
-        </button>
-        <button onclick="switchTab('tab-more')" class="nav-item flex flex-col items-center">
-            <span class="text-xs">More</span>
-        </button>
-    </nav>
-
-    <script>
-        function switchTab(tabId) {
-            document.querySelectorAll('.tab-section').forEach(sec => sec.classList.remove('active'));
-            document.querySelectorAll('.nav-item').forEach(btn => btn.classList.remove('active'));
-
-            document.getElementById(tabId).classList.add('active');
-
-            const clickedBtn = Array.from(document.querySelectorAll('.nav-item')).find(btn => 
-                btn.getAttribute('onclick').includes(tabId)
-            );
-            if (clickedBtn) clickedBtn.classList.add('active');
-        }
-
-        // Integration hooks for Google Sheets can be linked here
-        function draw() {
-            console.log('Syncing data...');
-        }
-        
-        // Initial setup
-        draw();
-    </script>
+function keyFor(c,n,v){return c+'|'+n+'|'+(v||'')}
+function qtyOf(c,n,v){const k=keyFor(c,n,v);return cart[k]?cart[k].qty:0}
+function setQty(c,n,p,v,d){
+  const k=keyFor(c,n,v);
+  if(!cart[k])cart[k]={cat:c,name:n,price:p,variant:v,qty:0};
+  cart[k].qty=Math.max(0,cart[k].qty+d);
+  if(cart[k].qty===0)delete cart[k];
+  renderMenu();updateCartBar();
+}
+function ctrl(c,n,p,v){
+  const d=document.createElement('div');d.className='ctrl';
+  const m=document.createElement('button');m.textContent='-';m.setAttribute('aria-label','decrease');
+  const s=document.createElement('span');s.textContent=qtyOf(c,n,v);
+  const a=document.createElement('button');a.textContent='+';a.setAttribute('aria-label','increase');
+  m.onclick=()=>setQty(c,n,p,v,-1);a.onclick=()=>setQty(c,n,p,v,1);
+  d.append(m,s,a);return d;
+}
+function renderTabs(){
+  const el=$('cat-tabs');el.innerHTML='';
+  cats.forEach(c=>{
+    const b=document.createElement('button');b.textContent=c;
+    if(c===activeCat)b.className='on';
+    b.onclick=()=>{activeCat=c;renderTabs();renderMenu()};
+    el.appendChild(b);
+  });
+}
+function renderMenu(){
+  const el=$('menu-list');el.innerHTML='';
+  MENU[activeCat].forEach(item=>{
+    const name=item[0],pd=item[1],isPasta=item[2]==='pasta';
+    const row=document.createElement('div');row.className='row';
+    if(typeof pd==='object'){
+      const w=document.createElement('div');w.style.flex='1';
+      const nm=document.createElement('div');nm.className='nm';nm.textContent=name;w.appendChild(nm);
+      [['S','Small'],['M','Medium']].forEach(([k,l])=>{
+        const r=document.createElement('div');r.className='sub';
+        const lb=document.createElement('span');lb.className='l';lb.textContent=l+' - Rs. '+pd[k];
+        r.append(lb,ctrl(activeCat,name,pd[k],k));w.appendChild(r);
+      });
+      row.appendChild(w);
+    }else if(isPasta){
+      const w=document.createElement('div');w.style.flex='1';
+      const nm=document.createElement('div');nm.className='nm';nm.textContent=name+' - Rs. '+pd;w.appendChild(nm);
+      ['Penne','Spaghetti'].forEach(k=>{
+        const r=document.createElement('div');r.className='sub';
+        const lb=document.createElement('span');lb.className='l';lb.textContent=k;
+        r.append(lb,ctrl(activeCat,name,pd,k));w.appendChild(r);
+      });
+      row.appendChild(w);
+    }else{
+      const nm=document.createElement('div');
+      const t=document.createElement('div');t.className='nm';t.textContent=name;
+      const p=document.createElement('div');p.className='pr';p.textContent='Rs. '+pd;
+      nm.append(t,p);
+      row.append(nm,ctrl(activeCat,name,pd,null));
+    }
+    el.appendChild(row);
+  });
+}
+const items=()=>Object.values(cart);
+const total=()=>items().reduce((s,i)=>s+i.price*i.qty,0);
+const count=()=>items().reduce((s,i)=>s+i.qty,0);
+const hasPizza=()=>items().some(i=>i.cat==='Pizzas');
+function updateCartBar(){
+  const n=count();
+  $('cart-bar').style.display=n>0?'flex':'none';
+  $('cart-count').textContent=n+' item'+(n>1?'s':'');
+  $('cart-total').textContent='Rs. '+total();
+}
+function show(step){
+  ['step-menu','step-address','step-summary'].forEach(s=>$(s).classList.toggle('hide',s!==step));
+  $('cart-bar').style.visibility=step==='step-menu'?'visible':'hidden';
+  window.scrollTo(0,0);
+}
+function buildSlip(){
+  const name=$('f-name').value.trim(),phone=$('f-phone').value.trim();
+  const villa=$('f-villa').value.trim(),phase=$('f-phase').value.trim(),lm=$('f-landmark').value.trim();
+  const now=new Date();
+  const ds=now.toLocaleDateString('en-IN'),ts=now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+  const ready=hasPizza()?'30 minutes':'20-25 minutes';
+  const L=[];
+  L.push('🧾 *CUMIN - NEW ORDER*');
+  L.push('🎫 Token: '+orderToken);
+  L.push(ds+', '+ts);
+  L.push('—————————————');
+  L.push('👤 '+name);
+  L.push('📞 '+phone);
+  L.push('📍 Villa '+villa+', Phase '+phase+(lm?', '+lm:''));
+  L.push('—————————————');
+  L.push('🍽️ *ITEMS*');
+  items().forEach(i=>{
+    const vl=i.variant?' ('+(i.variant==='S'?'Small':i.variant==='M'?'Medium':i.variant)+')':'';
+    L.push(i.qty+'x '+i.name+vl+' - Rs. '+(i.price*i.qty));
+  });
+  L.push('—————————————');
+  L.push('💰 *TOTAL: Rs. '+total()+'*');
+  L.push('⏱️ Ready in: '+ready);
+  L.push('💵 Payment: Cash/UPI on delivery');
+  return L.join('\n');
+}
+$('cart-next').onclick=()=>show('step-address');
+$('back-to-menu').onclick=()=>show('step-menu');
+$('back-to-address').onclick=()=>show('step-address');
+$('go-summary').onclick=()=>{
+  const name=$('f-name').value.trim(),phone=$('f-phone').value.trim();
+  const villa=$('f-villa').value.trim(),phase=$('f-phase').value.trim();
+  let ok=true;
+  $('e-name').textContent='';$('e-phone').textContent='';$('e-loc').textContent='';
+  if(!name){$('e-name').textContent='Enter a name';ok=false}
+  if(!phone){$('e-phone').textContent='Enter a phone number';ok=false}
+  if(!villa||!phase){$('e-loc').textContent='Enter villa and phase number';ok=false}
+  if(!ok)return;
+  if(!orderToken)orderToken='CUM-'+Math.floor(1000+Math.random()*9000);
+  $('receipt').textContent=buildSlip();
+  show('step-summary');
+};
+$('send-wa').onclick=()=>{
+  window.location.href='https://wa.me/'+WA_NUMBER+'?text='+encodeURIComponent(buildSlip());
+};
+renderTabs();renderMenu();
+</script>
+<script src="sync.js"></script>
 </body>
 </html>
 
