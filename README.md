@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/logo.jpg" alt="Cumin - The Green Bistro Logo" width="220" style="border-radius: 12px;" />
+  <img src="logo.jpg" alt="Cumin - The Green Bistro Logo" width="220" style="border-radius: 12px;" />
 </p>
 
 <h1 align="center">🌿 Cumin - The Green Bistro</h1>
@@ -26,7 +26,7 @@
 ## 🍽️ All Day Menu
 
 <p align="center">
-  <img src="./assets/menu.png" alt="Cumin - The Green Bistro All Day Menu" width="100%" />
+  <img src="menu.png" alt="Cumin - The Green Bistro All Day Menu" width="100%" />
 </p>
 
 ### ✨ Menu Highlights
