@@ -22,19 +22,20 @@ input{box-sizing:border-box;width:100%;margin-bottom:8px}
 <div id="view"></div>
 </div>
 <div id="msg"></div>
+<script src="notify.js"></script>
 <script>
 const API='https://script.google.com/macros/s/AKfycbxURq_o5w10UE5G6alUbuddComf7HcfARsbXDWQ2d2Rq3BnRYwm9TVRBoobNq01DKkz/exec';
 const $=i=>document.getElementById(i);
 let pin=localStorage.getItem('cm_pin')||'',view='dash',data={orders:[],menu:[]};
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const btn=(x,f,c)=>{const b=el('button',c,x);b.onclick=f;return b};
-async function load(extra){
-  $('msg').textContent='';
+async function load(extra,quiet){
+  if(!quiet)$('msg').textContent='';
   try{
     const r=await (await fetch(API+'?'+new URLSearchParams(Object.assign({action:'admin',pin:pin},extra)))).json();
     if(!r.ok){$('msg').textContent=r.error;return false}
     if(!r.menu){$('msg').textContent='Script update pending';return false}
-    data=r;localStorage.setItem('cm_pin',pin);$('login').hidden=true;$('app').hidden=false;draw();return true;
+    data=r;notify(r.orders);localStorage.setItem('cm_pin',pin);$('login').hidden=true;$('app').hidden=false;if(!quiet)draw();return true;
   }catch(e){$('msg').textContent='No connection';return false}
 }
 function draw(){
@@ -79,5 +80,5 @@ function draw(){
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;draw()});
 $('go').onclick=()=>{pin=$('pin').value.trim();load()};
 if(pin)load();
-setInterval(()=>{if(!$('app').hidden&&view!=='menu')load()},15000);
+setInterval(()=>{if(!$('app').hidden)load(null,view==='menu')},10000);
 </script></body></html>
