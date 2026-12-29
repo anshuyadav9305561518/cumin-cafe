@@ -15,12 +15,7 @@ button.on{background:#2f3b25;color:#f3ecd9}
 <div id="login" class="card"><input id="pin" type="password" placeholder="PIN"> <button id="go">Login</button></div>
 <div id="app" hidden><div class="bar"><button data-v="order">Table order</button><button data-v="kitchen">Kitchen</button><button data-v="bill">Billing</button></div><div id="view"></div></div>
 <div id="msg"></div>
-<div id="stats-summary">
-  <div class="stat">नई: <span id="stat-new">0</span></div>
-  <div class="stat">तैयार हो रहे: <span id="stat-preparing">0</span></div>
-  <div class="stat">डिलीवर: <span id="stat-delivered">0</span></div>
-</div>
-
+<script src="notify.js"></script>
 <script>
 const API='https://script.google.com/macros/s/AKfycbxURq_o5w10UE5G6alUbuddComf7HcfARsbXDWQ2d2Rq3BnRYwm9TVRBoobNq01DKkz/exec';
 const $=i=>document.getElementById(i);
@@ -28,11 +23,11 @@ const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=nu
 const btn=(x,f,c)=>{const b=el('button',c,x);b.onclick=f;return b};
 let pin=localStorage.getItem('cm_pin')||'',view='order',data={orders:[],menu:[]},cart={},table='1',cat='',busy=false,token='';
 const call=async p=>(await fetch(API+'?'+new URLSearchParams(p))).json();
-async function load(extra){
+async function load(extra,quiet){
   try{
     const r=await call(Object.assign({action:'admin',pin},extra));
     if(!r.ok){$('msg').textContent=r.error;return}
-    data=r;localStorage.setItem('cm_pin',pin);$('login').hidden=true;$('app').hidden=false;draw();
+    data=r;notify(r.orders);localStorage.setItem('cm_pin',pin);$('login').hidden=true;$('app').hidden=false;if(!quiet)draw();
   }catch(e){$('msg').textContent='No connection'}
 }
 const total=()=>Object.values(cart).reduce((s,i)=>s+i.q*i.p,0);
@@ -40,6 +35,7 @@ function add(k,p,d){const i=cart[k]||{q:0,p};i.q+=d;if(i.q>0)cart[k]=i;else dele
 async function send(){
   if(busy||!total())return;busy=true;$('msg').textContent='Sending...';
   token=token||'T'+Date.now().toString().slice(-6);
+  ownOrders.add(token);
   try{
     const r=await call({action:'order',token,name:'Table '+table,phone:'table'+table,address:'Table '+table,items:Object.entries(cart).map(([k,i])=>i.q+'x '+k).join(', '),total:total()});
     if(!r.ok)throw 0;
@@ -84,18 +80,9 @@ function draw(){
       ['Cash','UPI','Card'].forEach(m=>bar.append(btn(m,()=>{if(confirm('Rs. '+o.total+' received by '+m+'?'))load({action:'status',row:o.row,status:'Paid '+m})})));
       c.append(bar);V.append(c)});
   }
-let counts = { new: 0, preparing: 0, delivered: 0 };
-data.orders.forEach(o => {
-  if (o.status === 'WhatsApp Sent') counts.new++;
-  if (o.status === 'Accepted' || o.status === 'Preparing') counts.preparing++;
-  if (o.status === 'Delivered') counts.delivered++;
-});
-document.getElementById('stat-new').textContent = counts.new;
-document.getElementById('stat-preparing').textContent = counts.preparing;
-document.getElementById('stat-delivered').textContent = counts.delivered;
 }
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;$('msg').textContent='';draw()});
 $('go').onclick=()=>{pin=$('pin').value.trim();load()};
 if(pin)load();
-setInterval(()=>{if(!$('app').hidden&&view!=='order')load()},15000);
+setInterval(()=>{if(!$('app').hidden)load(null,view==='order')},10000);
 </script></body></html>
