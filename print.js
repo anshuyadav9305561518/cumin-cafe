@@ -1,20 +1,36 @@
 (function(){
-  const DEF={method:/Android/i.test(navigator.userAgent)?'bt':'pc',width:'80',lang:'en',name:'Cumin, The green bistro',footer:'Thank you! Visit again',kot:'on'};
-  let S=Object.assign({},DEF);
+  const DEF={method:/Android/i.test(navigator.userAgent)?'bt':'serial',width:'80',lang:'en',name:'Cumin, The green bistro',footer:'Thank you! Visit again',kot:'on'};
+  let S=Object.assign({},DEF),port=null,queue=Promise.resolve();
   try{Object.assign(S,JSON.parse(localStorage.getItem('cm_print')||'{}'))}catch(e){}
   const L={en:{kot:'KOT',bill:'BILL',table:'Table',total:'TOTAL'},hi:{kot:'किचन ऑर्डर (KOT)',bill:'बिल',table:'टेबल',total:'कुल'}};
-  const t=k=>L[S.method==='bt'?'en':S.lang][k];
+  const t=k=>L[S.method==='pc'?S.lang:'en'][k];
   const mk=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
 
-  function bluetooth(title,sub,lines,total){
+  function escpos(title,sub,lines,total){
     const ESC='\x1b',GS='\x1d',n=S.width==='58'?32:48,rule='-'.repeat(n)+'\n';
     const clean=s=>String(s).replace(/[^\x20-\x7e]/g,'');
     let d=ESC+'@'+ESC+'a\x01'+ESC+'E\x01'+clean(S.name)+'\n'+GS+'!\x11'+title+'\n'+GS+'!\x00'+ESC+'E\x00';
     d+=clean(sub+' | '+new Date().toLocaleString('en-IN'))+'\n'+ESC+'a\x00'+rule;
     lines.forEach(x=>d+=clean(x)+'\n');
     if(total!=null)d+=rule+ESC+'E\x01'+GS+'!\x01'+'TOTAL: Rs. '+total+'\n'+GS+'!\x00'+ESC+'E\x00'+ESC+'a\x01'+clean(S.footer)+'\n';
-    d+='\n\n\n'+GS+'V\x42\x00';
-    location.href='intent:base64,'+btoa(d)+'#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
+    return d+'\n\n\n'+GS+'V\x42\x00';
+  }
+
+  async function connect(ask){
+    if(!navigator.serial)throw new Error('Use the latest Google Chrome on the laptop');
+    if(ask){if(port&&port.writable)await port.close().catch(()=>{});port=await navigator.serial.requestPort()}
+    port=port||(await navigator.serial.getPorts())[0]||await navigator.serial.requestPort();
+    if(!port.writable)await port.open({baudRate:9600});
+  }
+  function serial(...a){
+    queue=queue.then(async()=>{
+      await connect();
+      const w=port.writable.getWriter();
+      try{await w.write(Uint8Array.from(escpos(...a),c=>c.charCodeAt(0)))}finally{w.releaseLock()}
+    }).catch(e=>{port=null;alert('Printer not connected: '+e.message+'\nOpen Settings and press Connect printer.')});
+  }
+  function bluetooth(...a){
+    location.href='intent:base64,'+btoa(escpos(...a))+'#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
   }
 
   function computer(title,sub,lines,total){
@@ -29,7 +45,7 @@
     if(total!=null){add('','border-top:1px dashed #000;margin:4px 0');add(t('total')+': Rs. '+total,'font-weight:bold;font-size:1.3em');add(S.footer,'text-align:center;margin-top:6px')}
     setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print();setTimeout(()=>f.remove(),60000)},100);
   }
-  const print=(...a)=>(S.method==='bt'?bluetooth:computer)(...a);
+  const print=(...a)=>({serial,bt:bluetooth,pc:computer}[S.method])(...a);
 
   const orig=window.send;
   window.send=async function(){
@@ -87,17 +103,18 @@
       box.append(mk('div',label,'sm'),e);
     };
     box.append(mk('h3','Settings'));
-    field('Print using','method',[['bt','Android phone Bluetooth (RawBT app)'],['pc','Computer print window']]);
+    field('Print using','method',[['serial','Laptop Bluetooth (direct)'],['pc','Computer print window (driver)'],['bt','Android phone (RawBT app)']]);
     field('Paper size','width',[['80','80 mm'],['58','58 mm']]);
-    field('Print language (computer only)','lang',[['en','English'],['hi','हिन्दी']]);
+    field('Print language (print window only)','lang',[['en','English'],['hi','हिन्दी']]);
     field('Auto print KOT','kot',[['on','On'],['off','Off']]);
     field('Name on bill','name');field('Bill footer','footer');
+    const link=mk('button','🔗 Connect printer','on');link.onclick=()=>connect(true).then(()=>alert('Connected. Now press Test print.')).catch(e=>alert(e.message));
     const test=mk('button','Test print');test.onclick=()=>print('TEST','Printer check',['1x Test item'],0);
     const items=mk('a','Edit menu items');items.href='admin.html';
     const names=mk('details');names.append(mk('summary','Photo file names'));
     data.menu.forEach(m=>names.append(mk('div',slug(m.cat+' '+m.name)+'.jpg','sm')));
-    const close=mk('button','Close','on');close.onclick=()=>box.remove();
-    box.append(mk('div',null,'bar'),test,' ',items,names,close);document.body.appendChild(box);
+    const close=mk('button','Close');close.onclick=()=>box.remove();
+    box.append(mk('div',null,'bar'),link,' ',test,' ',items,names,close);document.body.appendChild(box);
   }
   const gear=mk('button','⚙️ Settings');gear.onclick=settings;document.querySelector('header').appendChild(gear);
   decorate();
