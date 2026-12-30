@@ -1,12 +1,23 @@
 (function(){
-  const DEF={width:'80',lang:'en',name:'Cumin, The green bistro',footer:'Thank you! Visit again',kot:'on'};
+  const DEF={method:/Android/i.test(navigator.userAgent)?'bt':'pc',width:'80',lang:'en',name:'Cumin, The green bistro',footer:'Thank you! Visit again',kot:'on'};
   let S=Object.assign({},DEF);
   try{Object.assign(S,JSON.parse(localStorage.getItem('cm_print')||'{}'))}catch(e){}
   const L={en:{kot:'KOT',bill:'BILL',table:'Table',total:'TOTAL'},hi:{kot:'किचन ऑर्डर (KOT)',bill:'बिल',table:'टेबल',total:'कुल'}};
-  const t=k=>L[S.lang][k];
+  const t=k=>L[S.method==='bt'?'en':S.lang][k];
   const mk=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
 
-  function print(title,sub,lines,total){
+  function bluetooth(title,sub,lines,total){
+    const ESC='\x1b',GS='\x1d',n=S.width==='58'?32:48,rule='-'.repeat(n)+'\n';
+    const clean=s=>String(s).replace(/[^\x20-\x7e]/g,'');
+    let d=ESC+'@'+ESC+'a\x01'+ESC+'E\x01'+clean(S.name)+'\n'+GS+'!\x11'+title+'\n'+GS+'!\x00'+ESC+'E\x00';
+    d+=clean(sub+' | '+new Date().toLocaleString('en-IN'))+'\n'+ESC+'a\x00'+rule;
+    lines.forEach(x=>d+=clean(x)+'\n');
+    if(total!=null)d+=rule+ESC+'E\x01'+GS+'!\x01'+'TOTAL: Rs. '+total+'\n'+GS+'!\x00'+ESC+'E\x00'+ESC+'a\x01'+clean(S.footer)+'\n';
+    d+='\n\n\n'+GS+'V\x42\x00';
+    location.href='intent:base64,'+btoa(d)+'#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
+  }
+
+  function computer(title,sub,lines,total){
     const f=mk('iframe');f.style.cssText='position:fixed;width:0;height:0;border:0';document.body.appendChild(f);
     const d=f.contentDocument,add=(x,css)=>{const e=d.createElement('div');e.textContent=x;e.style.cssText=css||'';d.body.appendChild(e)};
     const st=d.createElement('style');st.textContent='@page{size:'+S.width+'mm auto;margin:0}body{width:'+(S.width-8)+'mm;margin:0 auto;font:'+(S.width==='58'?11:13)+'px monospace}';d.head.appendChild(st);
@@ -18,12 +29,18 @@
     if(total!=null){add('','border-top:1px dashed #000;margin:4px 0');add(t('total')+': Rs. '+total,'font-weight:bold;font-size:1.3em');add(S.footer,'text-align:center;margin-top:6px')}
     setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print();setTimeout(()=>f.remove(),60000)},100);
   }
+  const print=(...a)=>(S.method==='bt'?bluetooth:computer)(...a);
 
   const orig=window.send;
   window.send=async function(){
     const n=table,lines=Object.entries(carts[n]||{}).map(([k,i])=>i.q+'x '+k);
     await orig();
-    if(S.kot==='on'&&lines.length&&!Object.keys(carts[n]||{}).length)print(t('kot'),t('table')+' '+n,lines);
+    if(S.kot!=='on'||!lines.length||Object.keys(carts[n]||{}).length)return;
+    const go=()=>print(t('kot'),t('table')+' '+n,lines);
+    if(S.method!=='bt')return go();
+    const b=mk('button','🖨️ Print KOT - Table '+n,'on');
+    b.style.cssText='position:fixed;left:12px;right:12px;bottom:12px;z-index:25;padding:18px;font-size:18px';
+    b.onclick=()=>{b.remove();go()};document.body.appendChild(b);
   };
 
   function price(key){
@@ -70,8 +87,9 @@
       box.append(mk('div',label,'sm'),e);
     };
     box.append(mk('h3','Settings'));
+    field('Print using','method',[['bt','Android phone Bluetooth (RawBT app)'],['pc','Computer print window']]);
     field('Paper size','width',[['80','80 mm'],['58','58 mm']]);
-    field('Print language','lang',[['en','English'],['hi','हिन्दी']]);
+    field('Print language (computer only)','lang',[['en','English'],['hi','हिन्दी']]);
     field('Auto print KOT','kot',[['on','On'],['off','Off']]);
     field('Name on bill','name');field('Bill footer','footer');
     const test=mk('button','Test print');test.onclick=()=>print('TEST','Printer check',['1x Test item'],0);
