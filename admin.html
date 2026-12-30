@@ -1,84 +1,91 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cumin Back Office</title>
-<style>
-body{margin:0 auto;max-width:640px;padding:12px;font-family:system-ui,sans-serif;background:#faf7ef;color:#1f261a}
-h1{background:#2f3b25;color:#f3ecd9;margin:0 0 10px;padding:14px;border-radius:12px;font-size:19px}
-button,input,a.b{font:inherit;padding:9px 12px;border:1px solid #d8d0b8;border-radius:8px;background:#fff;color:inherit;text-decoration:none}
-button.on{background:#2f3b25;color:#f3ecd9}
-input{box-sizing:border-box;width:100%;margin-bottom:8px}
-.bar{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
-.card{background:#fff;border:1px solid #e2dcc8;border-radius:12px;padding:12px;margin-bottom:8px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.big{font-size:24px;font-weight:700}
-.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
-.off{color:#b3261e;border-color:#e8a29d}
-#msg{color:#b3261e;min-height:18px}
-</style></head><body>
-<h1>Cumin Back Office</h1>
-<div id="login" class="card"><input id="pin" type="password" placeholder="PIN"><button id="go">Login</button></div>
-<div id="app" hidden>
-<div class="bar"><button data-v="dash">Dashboard</button><button data-v="orders">Orders</button><button data-v="menu">Menu</button><a class="b" href="inventory.html">Inventory</a></div>
+<title>Cumin Back Office</title><link rel="stylesheet" href="style.css"></head><body>
+<header><b>Cumin Back Office</b><button data-v="orders">Orders</button><button data-v="menu">Menu</button><button data-v="dash">Summary</button><a href="pos.html">POS</a><a href="inventory.html">Inventory</a><a href="report.html">Reports</a></header>
+<main>
+<div id="login" class="card"><input id="pin" type="password" placeholder="PIN"> <button id="go">Login</button></div>
 <div id="view"></div>
-</div>
-<div id="msg"></div>
+</main><div id="msg"></div>
 <script src="notify.js"></script>
 <script>
 const API='https://script.google.com/macros/s/AKfycbxURq_o5w10UE5G6alUbuddComf7HcfARsbXDWQ2d2Rq3BnRYwm9TVRBoobNq01DKkz/exec';
 const $=i=>document.getElementById(i);
-let pin=localStorage.getItem('cm_pin')||'',view='dash',data={orders:[],menu:[]};
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const btn=(x,f,c)=>{const b=el('button',c,x);b.onclick=f;return b};
+let pin=localStorage.getItem('cm_pin')||'',view='orders',filter='New',search='',editing=0,logged=false,data={orders:[],menu:[]};
+const NEXT={New:['Accept order','Preparing'],Preparing:['Mark ready','Ready'],Ready:['Out for delivery','Out for delivery'],'Out for delivery':['Mark delivered','Delivered']};
+const done=s=>s==='Delivered'||s.indexOf('Paid')===0;
 async function load(extra,quiet){
-  if(!quiet)$('msg').textContent='';
   try{
-    const r=await (await fetch(API+'?'+new URLSearchParams(Object.assign({action:'admin',pin:pin},extra)))).json();
-    if(!r.ok){$('msg').textContent=r.error;return false}
-    if(!r.menu){$('msg').textContent='Script update pending';return false}
-    data=r;notify(r.orders);localStorage.setItem('cm_pin',pin);$('login').hidden=true;$('app').hidden=false;if(!quiet)draw();return true;
+    const r=await (await fetch(API+'?'+new URLSearchParams(Object.assign({action:'admin',pin},extra)))).json();
+    if(!r.ok){$('msg').textContent=r.error==='Unknown action'?'Edit needs the Edit.gs script update':r.error;return false}
+    data=r;logged=true;notify(r.orders);localStorage.setItem('cm_pin',pin);$('login').hidden=true;
+    if(!quiet){$('msg').textContent='';draw()}return true;
   }catch(e){$('msg').textContent='No connection';return false}
 }
+function fields(box,values){
+  return ['Category','Item name','Price','Medium price (pizza only)'].map((p,i)=>{const x=el('input');x.placeholder=p;x.value=values[i]||'';box.append(x);return x});
+}
+async function saveItem(inputs,extra){
+  const [cat,name,price,price2]=inputs.map(i=>i.value.trim());
+  if(!cat||!name||!(Number(price)>0)){$('msg').textContent='Enter category, name and price';return}
+  const before=editing;editing=0;
+  if(!await load(Object.assign({cat,name,price,price2},extra)))editing=before;
+}
 function draw(){
-  const V=$('view');
-  if(V.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;
-  V.innerHTML='';
+  if(!logged)return;
+  const V=$('view');V.innerHTML='';
   document.querySelectorAll('[data-v]').forEach(b=>b.className=b.dataset.v===view?'on':'');
   const today=data.orders.filter(o=>o.today);
-  if(view==='dash'){
-    const good=today.filter(o=>o.status!=='Cancelled'),count=f=>today.filter(o=>f(o.status)).length;
-    const g=el('div','grid');
-    [['Orders today',today.length],['Sales today','Rs. '+good.reduce((s,o)=>s+o.total,0)],['New',count(s=>s==='New')],['Preparing',count(s=>s==='Preparing')],['Out for delivery',count(s=>s==='Out for delivery')],['Delivered / Paid',count(s=>s==='Delivered'||s.indexOf('Paid')===0)],['Cancelled',count(s=>s==='Cancelled')],['Out of stock items',data.menu.filter(m=>!m.available).length]].forEach(x=>{
-      const c=el('div','card');c.append(el('div','',x[0]),el('div','big',x[1]));g.append(c)});
-    V.append(g);
-  }
   if(view==='orders'){
-    if(!data.orders.length)V.append(el('p','','No orders yet'));
-    data.orders.forEach(o=>{
-      const c=el('div','card');
-      c.append(el('b','',o.token+' | Rs. '+o.total+' | '+o.status),el('div','',o.time+' | '+o.name+' | '+o.phone),el('div','',o.address),el('div','',o.items));
-      const bar=el('div','bar');
-      [['Accept','Preparing'],['Ready','Ready'],['Out for delivery','Out for delivery'],['Delivered','Delivered'],['Reject','Cancelled']].forEach(([label,s])=>bar.append(btn(label,()=>load({action:'status',row:o.row,status:s}),o.status===s?'on':'')));
-      c.append(bar);V.append(c)});
+    const bar=el('div','bar');
+    const match=(o,f)=>f==='All'||(f==='Done'?done(o.status):o.status===f);
+    ['New','Preparing','Ready','Out for delivery','Done','Cancelled','All'].forEach(f=>bar.append(btn(f+' ('+today.filter(o=>match(o,f)).length+')',()=>{filter=f;draw()},f===filter?'on':'')));
+    V.append(bar);
+    const g=el('div','cols'),list=today.filter(o=>match(o,filter));
+    list.forEach(o=>{
+      const c=el('div','card'),top=el('div','line'),acts=el('div','bar');
+      top.append(el('b','',o.address),el('span','tag '+o.status.split(' ')[0],o.status));
+      c.append(top,el('div','sm',o.token+' • '+o.time+' • '+o.name+(o.phone.indexOf('table')?' • '+o.phone:'')));
+      o.items.split(', ').forEach(t=>c.append(el('div','',t)));
+      c.append(el('div','big','Rs. '+o.total));
+      const set=s=>load({action:'status',row:o.row,status:s});
+      if(NEXT[o.status])acts.append(btn(NEXT[o.status][0],()=>set(NEXT[o.status][1]),'on'));
+      if(o.status==='New'||o.status==='Preparing')acts.append(btn('Reject',()=>{if(confirm('Reject this order?'))set('Cancelled')},'danger'));
+      c.append(acts);g.append(c)});
+    V.append(list.length?g:el('p','sm','No orders here today'));
   }
   if(view==='menu'){
-    const f=el('div','card');
-    const inp=['Category','Item name','Price (small, for pizza)','Medium price (pizza only)'].map(p=>{const i=el('input');i.placeholder=p;f.append(i);return i});
-    f.append(btn('Add new item',async()=>{
-      const [cat,name,price,price2]=inp.map(i=>i.value.trim());
-      if(!cat||!name||!(Number(price)>0)){$('msg').textContent='Enter category, name and price';return}
-      document.activeElement.blur();
-      if(await load({action:'additem',cat,name,price,price2}))inp.forEach(i=>i.value='');
-    }));
-    V.append(f);
-    data.menu.forEach(m=>{
-      const r=el('div','card row');
-      r.append(el('div','',m.cat+' | '+m.name+' | Rs. '+m.price+(m.price2?' / '+m.price2:'')),
-        btn(m.available?'Available':'Out of stock',()=>load({action:'toggle',row:m.row,on:m.available?0:1}),m.available?'':'off'));
-      V.append(r)});
+    const add=el('details','card');add.append(el('summary','','+ Add new item'));
+    const a=fields(add,[]);add.append(btn('Save',()=>saveItem(a,{action:'additem'}),'on'));
+    const s=el('input');s.placeholder='Search item';s.value=search;
+    const g=el('div','cols');
+    const list=()=>{
+      g.innerHTML='';
+      data.menu.filter(m=>(m.name+' '+m.cat).toLowerCase().includes(search.toLowerCase())).forEach(m=>{
+        const c=el('div','card');
+        if(editing===m.row){
+          const f=fields(c,[m.cat,m.name,m.price,m.price2||'']),bar=el('div','bar');
+          bar.append(btn('Update',()=>saveItem(f,{action:'edititem',row:m.row}),'on'),btn('Cancel',()=>{editing=0;list()}));c.append(bar);
+        }else{
+          const bar=el('div','bar');
+          bar.append(btn('Edit',()=>{editing=m.row;list()}),btn(m.available?'In stock':'Out of stock',()=>load({action:'toggle',row:m.row,on:m.available?0:1}),m.available?'':'danger'));
+          c.append(el('div','sm',m.cat),el('b','',m.name),el('div','','Rs. '+m.price+(m.price2?' / '+m.price2:'')),bar);
+        }
+        g.append(c)});
+    };
+    s.oninput=()=>{search=s.value;list()};
+    V.append(add,s,el('div','bar'),g);list();
+  }
+  if(view==='dash'){
+    const good=today.filter(o=>o.status!=='Cancelled'),g=el('div','grid');
+    [['Orders today',today.length],['Sales today','Rs. '+good.reduce((t,o)=>t+o.total,0)],['Pending',good.filter(o=>!done(o.status)).length],['Completed',today.filter(o=>done(o.status)).length],['Cancelled',today.length-good.length],['Out of stock',data.menu.filter(m=>!m.available).length]].forEach(x=>{
+      const c=el('div','card');c.append(el('div','sm',x[0]),el('div','big',x[1]));g.append(c)});
+    V.append(g);
   }
 }
-document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;draw()});
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;editing=0;draw()});
 $('go').onclick=()=>{pin=$('pin').value.trim();load()};
 if(pin)load();
-setInterval(()=>{if(!$('app').hidden)load(null,view==='menu')},10000);
+setInterval(()=>{if(logged)load(null,view==='menu')},10000);
 </script></body></html>
