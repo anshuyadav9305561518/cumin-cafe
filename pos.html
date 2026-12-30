@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cumin POS</title><link rel="stylesheet" href="style.css"></head><body>
-<header><b>Cumin POS</b><button data-v="order">Billing counter</button><button data-v="kitchen">Kitchen</button><button data-v="bill">Payments</button><a href="admin.html">Back Office</a></header>
+<header><b>Cumin POS</b><button data-v="order">Tables</button><button data-v="kitchen">Kitchen</button><button data-v="bill">Payments</button><a href="admin.html">Back Office</a></header>
 <main>
 <div id="login" class="card"><input id="pin" type="password" placeholder="PIN"> <button id="go">Login</button></div>
 <div id="view"></div>
@@ -12,35 +12,71 @@ const API='https://script.google.com/macros/s/AKfycbxURq_o5w10UE5G6alUbuddComf7H
 const $=i=>document.getElementById(i);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const btn=(x,f,c)=>{const b=el('button',c,x);b.onclick=f;return b};
-let pin=localStorage.getItem('cm_pin')||'',view='order',data={orders:[],menu:[]},cart={},table='1',cat='',search='',busy=false,token='',logged=false;
+let pin=localStorage.getItem('cm_pin')||'',view='order',data={orders:[],menu:[]},carts={},table=0,cat='',search='',busy=false,logged=false;
 const call=async p=>(await fetch(API+'?'+new URLSearchParams(p))).json();
 async function load(extra,quiet){
   try{
     const r=await call(Object.assign({action:'admin',pin},extra));
-    if(!r.ok){$('msg').textContent=r.error;return}
-    data=r;logged=true;notify(r.orders);localStorage.setItem('cm_pin',pin);$('login').hidden=true;if(!quiet)draw();
-  }catch(e){$('msg').textContent='No connection'}
+    if(!r.ok){$('msg').textContent=r.error;return false}
+    data=r;logged=true;notify(r.orders);localStorage.setItem('cm_pin',pin);$('login').hidden=true;if(!quiet)draw();return true;
+  }catch(e){$('msg').textContent='No connection';return false}
 }
-const total=()=>Object.values(cart).reduce((s,i)=>s+i.q*i.p,0);
-function add(k,p,d){const i=cart[k]||{q:0,p};i.q+=d;if(i.q>0)cart[k]=i;else delete cart[k];token='';draw()}
+const unpaid=()=>data.orders.filter(o=>o.today&&o.status!=='Cancelled'&&!o.status.startsWith('Paid'));
+const openRows=n=>unpaid().filter(o=>o.phone==='table'+n);
+const sumOf=rows=>rows.reduce((s,o)=>s+o.total,0);
+const cartOf=()=>carts[table]=carts[table]||{};
+const cartTotal=c=>Object.values(c).reduce((s,i)=>s+i.q*i.p,0);
+function add(k,p,d){const c=cartOf(),i=c[k]||{q:0,p};i.q+=d;if(i.q>0)c[k]=i;else delete c[k];draw()}
+function merge(...texts){
+  const m={};
+  texts.join(', ').split(', ').forEach(t=>{const x=t.match(/^(\d+)x (.+)$/);if(x)m[x[2]]=(m[x[2]]||0)+Number(x[1])});
+  return Object.entries(m).map(([k,q])=>q+'x '+k).join(', ');
+}
+const newPart=o=>o.name.includes(' | New: ')?o.name.split(' | New: ')[1]:'';
 async function send(){
-  if(busy||!total())return;busy=true;$('msg').textContent='Sending...';
-  token=token||'T'+Date.now().toString().slice(-6);
-  ownOrders.add(token);
+  const n=table,c=cartOf();
+  if(busy||!cartTotal(c))return;busy=true;$('msg').textContent='Sending...';
   try{
-    const r=await call({action:'order',token,name:'Table '+table,phone:'table'+table,address:'Table '+table,items:Object.entries(cart).map(([k,i])=>i.q+'x '+k).join(', '),total:total()});
+    if(!await load(null,true))throw 0;
+    const added=Object.entries(c).map(([k,i])=>i.q+'x '+k).join(', ');
+    let o=openRows(n)[0];
+    if(o&&merge(o.items,added).length>480)o=null;
+    let name='Table '+n,items=added,total=cartTotal(c),token='T'+Date.now().toString().slice(-6);
+    if(o){
+      token=o.token;items=merge(o.items,added);total+=o.total;
+      if(o.status!=='New')name+=' | New: '+added;
+      else if(newPart(o))name+=' | New: '+merge(newPart(o),added);
+    }
+    ownOrders.add(token+'|'+total);
+    const r=await call({action:'order',token,name,phone:'table'+n,address:'Table '+n,items,total});
     if(!r.ok)throw 0;
-    cart={};token='';$('msg').textContent='Sent to kitchen';await load();
+    carts[n]={};$('msg').textContent='Sent to kitchen';await load();
   }catch(e){$('msg').textContent='Not sent, try again'}
   busy=false;
+}
+async function settle(rows,mode){
+  if(busy||!confirm('Rs. '+sumOf(rows)+' received by '+mode+'?'))return;busy=true;
+  for(const o of rows)await load({action:'status',row:o.row,status:'Paid '+mode},true);
+  table=0;busy=false;draw();
+}
+function payButtons(rows){
+  const bar=el('div','bar');
+  ['Cash','UPI','Card'].forEach(m=>bar.append(btn(m,()=>settle(rows,m))));
+  return bar;
 }
 function draw(){
   if(!logged)return;
   const V=$('view');V.innerHTML='';
   document.querySelectorAll('[data-v]').forEach(b=>b.className=b.dataset.v===view?'on':'');
-  const today=data.orders.filter(o=>o.today&&o.status!=='Cancelled');
-  if(view==='order'){
-    const menu=data.menu.filter(m=>m.available),cats=[...new Set(menu.map(m=>m.cat))];
+  if(view==='order'&&!table){
+    const g=el('div','grid');
+    for(let n=1;n<=10;n++){
+      const rows=openRows(n),b=btn('',()=>{table=n;search='';$('msg').textContent='';draw()},rows.length?'item on':'item');
+      b.append(el('div','big','Table '+n),el('div','',rows.length?'Running • Rs. '+sumOf(rows):'Free'));g.append(b);
+    }
+    V.append(g);
+  }else if(view==='order'){
+    const menu=data.menu.filter(m=>m.available),cats=[...new Set(menu.map(m=>m.cat))],cart=cartOf(),rows=openRows(table);
     if(!cats.includes(cat))cat=cats[0];
     const pos=el('div','pos'),side=el('div','side'),mid=el('div'),bill=el('div','card');
     cats.forEach(c=>side.append(btn(c,()=>{cat=c;search='';draw()},c===cat?'on':'')));
@@ -55,38 +91,43 @@ function draw(){
     };
     s.oninput=()=>{search=s.value;list()};
     mid.append(s,el('div','bar'),g);list();
-    const t=el('select');for(let n=1;n<=20;n++)t.add(new Option('Table '+n,n));t.value=table;t.onchange=()=>{table=t.value;token=''};
-    bill.append(t);
-    Object.entries(cart).forEach(([k,i])=>{
-      const r=el('div','line'),q=el('div');
-      q.append(btn('-',()=>add(k,i.p,-1)),el('b','',' '+i.q+' '),btn('+',()=>add(k,i.p,1)));
-      r.append(el('div','',k.split(' - ')[1]),q);bill.append(r)});
-    if(!total())bill.append(el('p','sm','Tap items to add them'));
-    bill.append(el('div','big','Rs. '+total()),btn('Send to kitchen',send,'on'));
+    bill.append(btn('← All tables',()=>{table=0;draw()}),el('h3','','Table '+table));
+    rows.forEach(o=>o.items.split(', ').forEach(t=>bill.append(el('div','',t))));
+    if(rows.length)bill.append(el('b','','On bill: Rs. '+sumOf(rows)));
+    if(cartTotal(cart)){
+      bill.append(el('p','sm','New items (not sent yet)'));
+      Object.entries(cart).forEach(([k,i])=>{
+        const r=el('div','line'),q=el('div');
+        q.append(btn('-',()=>add(k,i.p,-1)),el('b','',' '+i.q+' '),btn('+',()=>add(k,i.p,1)));
+        r.append(el('div','',k),q);bill.append(r)});
+    }
+    bill.append(el('div','big','Total Rs. '+(sumOf(rows)+cartTotal(cart))),btn('Send to kitchen',send,'on'));
+    if(rows.length){
+      bill.append(el('p','sm','Settle bill'));
+      bill.append(cartTotal(cart)?el('div','sm','Send or remove new items first'):payButtons(rows));
+    }
     pos.append(side,mid,bill);V.append(pos);
   }
   if(view==='kitchen'){
-    const q=today.filter(o=>o.status==='New'||o.status==='Preparing').reverse(),g=el('div','cols');
+    const q=unpaid().filter(o=>o.status==='New'||o.status==='Preparing').reverse(),g=el('div','cols');
     q.forEach(o=>{
       const c=el('div','card'),next=o.status==='New'?'Preparing':'Ready';
-      c.append(el('b','',o.address+' • '+o.time),el('div','sm',o.status));
-      o.items.split(', ').forEach(t=>c.append(el('div','',t)));
+      c.append(el('b','',o.address+' • '+o.time),el('div','sm',o.status+(newPart(o)?' • added items only':'')));
+      (newPart(o)||o.items).split(', ').forEach(t=>c.append(el('div','',t)));
       c.append(btn(next==='Ready'?'Mark ready':'Start preparing',()=>load({action:'status',row:o.row,status:next}),'on'));g.append(c)});
     V.append(q.length?g:el('p','sm','No pending orders'));
   }
   if(view==='bill'){
-    const sum=m=>today.filter(o=>o.status==='Paid '+m).reduce((s,o)=>s+o.total,0),top=el('div','grid'),g=el('div','cols');
+    const sum=m=>sumOf(data.orders.filter(o=>o.today&&o.status==='Paid '+m)),top=el('div','grid'),g=el('div','cols');
     ['Cash','UPI','Card'].forEach(m=>{const c=el('div','card');c.append(el('div','sm',m+' today'),el('div','big','Rs. '+sum(m)));top.append(c)});
-    today.filter(o=>!o.status.startsWith('Paid')).forEach(o=>{
-      const c=el('div','card'),bar=el('div','bar');
-      c.append(el('b','',o.address+' • Rs. '+o.total),el('div','sm',o.status+' • '+o.items));
-      ['Cash','UPI','Card'].forEach(m=>bar.append(btn(m,()=>{if(confirm('Rs. '+o.total+' received by '+m+'?'))load({action:'status',row:o.row,status:'Paid '+m})})));
-      c.append(bar);g.append(c)});
-    V.append(top,el('div','bar'),g);
+    unpaid().filter(o=>o.phone.indexOf('table')!==0).forEach(o=>{
+      const c=el('div','card');
+      c.append(el('b','',o.address+' • Rs. '+o.total),el('div','sm',o.status+' • '+o.items),payButtons([o]));g.append(c)});
+    V.append(top,el('p','sm','Table bills are settled from the Tables screen. Online orders are below.'),g);
   }
 }
-document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;$('msg').textContent='';draw()});
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;table=0;$('msg').textContent='';draw()});
 $('go').onclick=()=>{pin=$('pin').value.trim();load()};
 if(pin)load();
-setInterval(()=>{if(logged)load(null,view==='order')},10000);
+setInterval(()=>{if(logged&&!busy)load(null,view==='order'&&table>0)},10000);
 </script></body></html>
