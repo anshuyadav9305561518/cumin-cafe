@@ -15,17 +15,18 @@
       box.append(h,ok);document.body.appendChild(box);
     }
     list.forEach(o=>{
-      const d=document.createElement('p');
-      d.textContent=o.token+' | '+o.address+' | Rs. '+o.total+' | '+o.items;
+      const d=document.createElement('p'),added=o.name.split(' | New: ')[1];
+      d.textContent=o.token+' | '+o.address+' | Rs. '+o.total+' | '+(added?'Added: '+added:o.items);
       box.insertBefore(d,box.lastChild);
     });
     beep();
     if(navigator.vibrate)navigator.vibrate([200,100,200]);
   }
+  const key=o=>o.token+'|'+o.total;
   window.ownOrders=new Set();
   window.notify=function(orders){
-    const fresh=orders.filter(o=>o.status==='New'&&!ownOrders.has(o.token));
-    if(seen){const n=fresh.filter(o=>!seen.has(o.token));if(n.length)popup(n)}else seen=new Set();
-    fresh.forEach(o=>seen.add(o.token));
+    const fresh=orders.filter(o=>o.status==='New'&&!ownOrders.has(key(o)));
+    if(seen){const n=fresh.filter(o=>!seen.has(key(o)));if(n.length)popup(n)}else seen=new Set();
+    fresh.forEach(o=>seen.add(key(o)));
   };
 })();
