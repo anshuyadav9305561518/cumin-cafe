@@ -1,0 +1,86 @@
+(function(){
+  const DEF={width:'80',lang:'en',name:'Cumin, The green bistro',footer:'Thank you! Visit again',kot:'on'};
+  let S=Object.assign({},DEF);
+  try{Object.assign(S,JSON.parse(localStorage.getItem('cm_print')||'{}'))}catch(e){}
+  const L={en:{kot:'KOT',bill:'BILL',table:'Table',total:'TOTAL'},hi:{kot:'किचन ऑर्डर (KOT)',bill:'बिल',table:'टेबल',total:'कुल'}};
+  const t=k=>L[S.lang][k];
+  const mk=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+
+  function print(title,sub,lines,total){
+    const f=mk('iframe');f.style.cssText='position:fixed;width:0;height:0;border:0';document.body.appendChild(f);
+    const d=f.contentDocument,add=(x,css)=>{const e=d.createElement('div');e.textContent=x;e.style.cssText=css||'';d.body.appendChild(e)};
+    const st=d.createElement('style');st.textContent='@page{size:'+S.width+'mm auto;margin:0}body{width:'+(S.width-8)+'mm;margin:0 auto;font:'+(S.width==='58'?11:13)+'px monospace}';d.head.appendChild(st);
+    add(S.name,'text-align:center;font-weight:bold');
+    add(title,'text-align:center;font-weight:bold;font-size:1.3em');
+    add(sub+' | '+new Date().toLocaleString('en-IN'),'text-align:center');
+    add('','border-top:1px dashed #000;margin:4px 0');
+    lines.forEach(x=>add(x,'margin:2px 0'));
+    if(total!=null){add('','border-top:1px dashed #000;margin:4px 0');add(t('total')+': Rs. '+total,'font-weight:bold;font-size:1.3em');add(S.footer,'text-align:center;margin-top:6px')}
+    setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print();setTimeout(()=>f.remove(),60000)},100);
+  }
+
+  const orig=window.send;
+  window.send=async function(){
+    const n=table,lines=Object.entries(carts[n]||{}).map(([k,i])=>i.q+'x '+k);
+    await orig();
+    if(S.kot==='on'&&lines.length&&!Object.keys(carts[n]||{}).length)print(t('kot'),t('table')+' '+n,lines);
+  };
+
+  function price(key){
+    for(const m of data.menu){
+      const k=m.cat+' - '+m.name;
+      if(key===k)return m.price;
+      if(m.price2&&key===k+' (S)')return m.price;
+      if(m.price2&&key===k+' (M)')return m.price2;
+    }
+  }
+  function printBill(){
+    const rows=openRows(table),q={};
+    rows.forEach(o=>o.items.split(', ').forEach(x=>{const m=x.match(/^(\d+)x (.+)$/);if(m)q[m[2]]=(q[m[2]]||0)+Number(m[1])}));
+    print(t('bill'),t('table')+' '+table,Object.entries(q).map(([k,n])=>n+'x '+k.split(' - ')[1]+(price(k)?'  Rs. '+n*price(k):'')),sumOf(rows));
+  }
+
+  const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  function decorate(){
+    document.querySelectorAll('.pos .grid .item:not([data-p])').forEach(b=>{
+      b.dataset.p=1;
+      const name=b.firstChild.textContent.replace(/ \((S|M)\)$/,'');
+      const m=data.menu.find(x=>x.name===name&&x.cat===cat)||data.menu.find(x=>x.name===name);
+      if(!m)return;
+      const img=mk('img');img.style.cssText='width:100%;height:80px;object-fit:cover;border-radius:6px';
+      img.onerror=()=>img.remove();img.src='photos/'+slug(m.cat+' '+m.name)+'.jpg';b.prepend(img);
+    });
+    const bill=document.querySelector('.pos > .card');
+    if(bill&&openRows(table).length&&!bill.querySelector('.pb')){const b=mk('button','🖨️ Print bill','pb');b.onclick=printBill;bill.appendChild(b)}
+    if(view==='kitchen')document.querySelectorAll('#view .cols .card:not([data-p])').forEach(c=>{
+      c.dataset.p=1;
+      const parts=[...c.querySelectorAll('div')].slice(1).map(x=>x.textContent),head=c.querySelector('b').textContent;
+      const b=mk('button','🖨️ KOT');b.onclick=()=>print(t('kot'),head,parts);c.appendChild(b);
+    });
+  }
+  new MutationObserver(decorate).observe(document.getElementById('view'),{childList:true,subtree:true});
+
+  function settings(){
+    const box=mk('div',null,'card');box.style.cssText='position:fixed;inset:12px;z-index:20;overflow:auto;max-width:460px;margin:auto';
+    const field=(label,key,opts)=>{
+      const e=mk(opts?'select':'input');
+      if(opts)opts.forEach(([v,x])=>e.add(new Option(x,v)));
+      e.value=S[key];e.style.width='100%';
+      e.onchange=()=>{S[key]=e.value;localStorage.setItem('cm_print',JSON.stringify(S))};
+      box.append(mk('div',label,'sm'),e);
+    };
+    box.append(mk('h3','Settings'));
+    field('Paper size','width',[['80','80 mm'],['58','58 mm']]);
+    field('Print language','lang',[['en','English'],['hi','हिन्दी']]);
+    field('Auto print KOT','kot',[['on','On'],['off','Off']]);
+    field('Name on bill','name');field('Bill footer','footer');
+    const test=mk('button','Test print');test.onclick=()=>print('TEST','Printer check',['1x Test item'],0);
+    const items=mk('a','Edit menu items');items.href='admin.html';
+    const names=mk('details');names.append(mk('summary','Photo file names'));
+    data.menu.forEach(m=>names.append(mk('div',slug(m.cat+' '+m.name)+'.jpg','sm')));
+    const close=mk('button','Close','on');close.onclick=()=>box.remove();
+    box.append(mk('div',null,'bar'),test,' ',items,names,close);document.body.appendChild(box);
+  }
+  const gear=mk('button','⚙️ Settings');gear.onclick=settings;document.querySelector('header').appendChild(gear);
+  decorate();
+})();
