@@ -1,33 +1,24 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cumin POS</title>
-<style>
-body{margin:0 auto;max-width:640px;padding:12px;font-family:system-ui,sans-serif;background:#faf7ef;color:#1f261a}
-h1{background:#2f3b25;color:#f3ecd9;margin:0 0 10px;padding:14px;border-radius:12px;font-size:19px}
-button,input,select{font:inherit;padding:9px 12px;border:1px solid #d8d0b8;border-radius:8px;background:#fff;color:inherit}
-button.on{background:#2f3b25;color:#f3ecd9}
-.bar{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
-.card{background:#fff;border:1px solid #e2dcc8;border-radius:12px;padding:12px;margin-bottom:8px}
-.row{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #e2dcc8;padding:8px 0}
-#msg{position:sticky;bottom:0;background:#faf7ef;color:#b3261e;padding:4px 0;min-height:18px}
-</style></head><body>
-<h1>Cumin POS</h1>
+<title>Cumin POS</title><link rel="stylesheet" href="style.css"></head><body>
+<header><b>Cumin POS</b><button data-v="order">Billing counter</button><button data-v="kitchen">Kitchen</button><button data-v="bill">Payments</button><a href="admin.html">Back Office</a></header>
+<main>
 <div id="login" class="card"><input id="pin" type="password" placeholder="PIN"> <button id="go">Login</button></div>
-<div id="app" hidden><div class="bar"><button data-v="order">Table order</button><button data-v="kitchen">Kitchen</button><button data-v="bill">Billing</button></div><div id="view"></div></div>
-<div id="msg"></div>
+<div id="view"></div>
+</main><div id="msg"></div>
 <script src="notify.js"></script>
 <script>
 const API='https://script.google.com/macros/s/AKfycbxURq_o5w10UE5G6alUbuddComf7HcfARsbXDWQ2d2Rq3BnRYwm9TVRBoobNq01DKkz/exec';
 const $=i=>document.getElementById(i);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const btn=(x,f,c)=>{const b=el('button',c,x);b.onclick=f;return b};
-let pin=localStorage.getItem('cm_pin')||'',view='order',data={orders:[],menu:[]},cart={},table='1',cat='',busy=false,token='';
+let pin=localStorage.getItem('cm_pin')||'',view='order',data={orders:[],menu:[]},cart={},table='1',cat='',search='',busy=false,token='',logged=false;
 const call=async p=>(await fetch(API+'?'+new URLSearchParams(p))).json();
 async function load(extra,quiet){
   try{
     const r=await call(Object.assign({action:'admin',pin},extra));
     if(!r.ok){$('msg').textContent=r.error;return}
-    data=r;notify(r.orders);localStorage.setItem('cm_pin',pin);$('login').hidden=true;$('app').hidden=false;if(!quiet)draw();
+    data=r;logged=true;notify(r.orders);localStorage.setItem('cm_pin',pin);$('login').hidden=true;if(!quiet)draw();
   }catch(e){$('msg').textContent='No connection'}
 }
 const total=()=>Object.values(cart).reduce((s,i)=>s+i.q*i.p,0);
@@ -44,45 +35,58 @@ async function send(){
   busy=false;
 }
 function draw(){
+  if(!logged)return;
   const V=$('view');V.innerHTML='';
   document.querySelectorAll('[data-v]').forEach(b=>b.className=b.dataset.v===view?'on':'');
   const today=data.orders.filter(o=>o.today&&o.status!=='Cancelled');
   if(view==='order'){
-    const s=el('select');for(let n=1;n<=20;n++)s.add(new Option('Table '+n,n));s.value=table;s.onchange=()=>{table=s.value;token=''};V.append(s);
     const menu=data.menu.filter(m=>m.available),cats=[...new Set(menu.map(m=>m.cat))];
     if(!cats.includes(cat))cat=cats[0];
-    const bar=el('div','bar');cats.forEach(c=>bar.append(btn(c,()=>{cat=c;draw()},c===cat?'on':'')));V.append(bar);
-    const list=el('div','card');
-    menu.filter(m=>m.cat===cat).forEach(m=>{
-      (m.price2?[[' (S)',m.price],[' (M)',m.price2]]:[['',m.price]]).forEach(([z,p])=>{
-        const k=m.cat+' - '+m.name+z,r=el('div','row'),c=el('div');
-        c.append(btn('-',()=>add(k,p,-1)),el('b','',' '+(cart[k]?cart[k].q:0)+' '),btn('+',()=>add(k,p,1)));
-        r.append(el('div','',m.name+z+' | Rs. '+p),c);list.append(r)})});
-    V.append(list);
-    const c=el('div','card');
-    Object.entries(cart).forEach(([k,i])=>c.append(el('div','',i.q+'x '+k)));
-    c.append(el('b','','Total Rs. '+total()+' '),btn('Send to kitchen',send,'on'));V.append(c);
+    const pos=el('div','pos'),side=el('div','side'),mid=el('div'),bill=el('div','card');
+    cats.forEach(c=>side.append(btn(c,()=>{cat=c;search='';draw()},c===cat?'on':'')));
+    const s=el('input');s.placeholder='Search item';s.value=search;
+    const g=el('div','grid');
+    const list=()=>{
+      g.innerHTML='';
+      menu.filter(m=>search?m.name.toLowerCase().includes(search.toLowerCase()):m.cat===cat).forEach(m=>{
+        (m.price2?[[' (S)',m.price],[' (M)',m.price2]]:[['',m.price]]).forEach(([z,p])=>{
+          const k=m.cat+' - '+m.name+z,b=btn('',()=>add(k,p,1),'item');
+          b.append(el('div','',m.name+z),el('div','sm','Rs. '+p+(cart[k]?' • '+cart[k].q+' added':'')));g.append(b)})});
+    };
+    s.oninput=()=>{search=s.value;list()};
+    mid.append(s,el('div','bar'),g);list();
+    const t=el('select');for(let n=1;n<=20;n++)t.add(new Option('Table '+n,n));t.value=table;t.onchange=()=>{table=t.value;token=''};
+    bill.append(t);
+    Object.entries(cart).forEach(([k,i])=>{
+      const r=el('div','line'),q=el('div');
+      q.append(btn('-',()=>add(k,i.p,-1)),el('b','',' '+i.q+' '),btn('+',()=>add(k,i.p,1)));
+      r.append(el('div','',k.split(' - ')[1]),q);bill.append(r)});
+    if(!total())bill.append(el('p','sm','Tap items to add them'));
+    bill.append(el('div','big','Rs. '+total()),btn('Send to kitchen',send,'on'));
+    pos.append(side,mid,bill);V.append(pos);
   }
   if(view==='kitchen'){
-    const q=today.filter(o=>o.status==='New'||o.status==='Preparing').reverse();
-    if(!q.length)V.append(el('p','','No pending orders'));
+    const q=today.filter(o=>o.status==='New'||o.status==='Preparing').reverse(),g=el('div','cols');
     q.forEach(o=>{
       const c=el('div','card'),next=o.status==='New'?'Preparing':'Ready';
-      c.append(el('b','',o.address+' | '+o.time+' | '+o.status),el('p','',o.items),btn(next==='Ready'?'Mark ready':'Start preparing',()=>load({action:'status',row:o.row,status:next}),'on'));
-      V.append(c)});
+      c.append(el('b','',o.address+' • '+o.time),el('div','sm',o.status));
+      o.items.split(', ').forEach(t=>c.append(el('div','',t)));
+      c.append(btn(next==='Ready'?'Mark ready':'Start preparing',()=>load({action:'status',row:o.row,status:next}),'on'));g.append(c)});
+    V.append(q.length?g:el('p','sm','No pending orders'));
   }
   if(view==='bill'){
-    const sum=m=>today.filter(o=>o.status==='Paid '+m).reduce((s,o)=>s+o.total,0);
-    V.append(el('div','card','Day closing | Cash Rs. '+sum('Cash')+' | UPI Rs. '+sum('UPI')+' | Card Rs. '+sum('Card')));
+    const sum=m=>today.filter(o=>o.status==='Paid '+m).reduce((s,o)=>s+o.total,0),top=el('div','grid'),g=el('div','cols');
+    ['Cash','UPI','Card'].forEach(m=>{const c=el('div','card');c.append(el('div','sm',m+' today'),el('div','big','Rs. '+sum(m)));top.append(c)});
     today.filter(o=>!o.status.startsWith('Paid')).forEach(o=>{
       const c=el('div','card'),bar=el('div','bar');
-      c.append(el('b','',o.address+' | Rs. '+o.total+' | '+o.status),el('div','',o.items));
+      c.append(el('b','',o.address+' • Rs. '+o.total),el('div','sm',o.status+' • '+o.items));
       ['Cash','UPI','Card'].forEach(m=>bar.append(btn(m,()=>{if(confirm('Rs. '+o.total+' received by '+m+'?'))load({action:'status',row:o.row,status:'Paid '+m})})));
-      c.append(bar);V.append(c)});
+      c.append(bar);g.append(c)});
+    V.append(top,el('div','bar'),g);
   }
 }
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;$('msg').textContent='';draw()});
 $('go').onclick=()=>{pin=$('pin').value.trim();load()};
 if(pin)load();
-setInterval(()=>{if(!$('app').hidden)load(null,view==='order')},10000);
+setInterval(()=>{if(logged)load(null,view==='order')},10000);
 </script></body></html>
