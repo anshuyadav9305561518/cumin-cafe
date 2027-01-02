@@ -29,7 +29,8 @@
     if(seen){const n=fresh.filter(o=>!seen.has(key(o)));if(n.length)popup(n)}else seen=new Set();
     fresh.forEach(o=>seen.add(key(o)));
   };
-  if(location.pathname.endsWith('pos.html'))document.addEventListener('DOMContentLoaded',()=>{
-    const s=document.createElement('script');s.src='print.js';document.body.appendChild(s);
+  const extra={'pos.html':'print.js','admin.html':'edit-order.js'}[location.pathname.split('/').pop()];
+  if(extra)document.addEventListener('DOMContentLoaded',()=>{
+    const s=document.createElement('script');s.src=extra;document.body.appendChild(s);
   });
 })();
