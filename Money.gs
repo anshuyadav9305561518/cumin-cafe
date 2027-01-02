@@ -17,44 +17,55 @@ function money(e) {
     }
     const tz = Session.getScriptTimeZone();
     const f = (d, s) => Utilities.formatDate(new Date(d), tz, s);
-    const today = f(new Date(), 'yyyy-MM-dd');
+    const period = String(p.month); // yyyy-MM or yyyy-MM-dd
+    const oneDay = period.length === 10;
     const rows = n => {
       const s = ss.getSheetByName(n);
       return s ? s.getDataRange().getValues().slice(1).filter(r => r[0]) : [];
     };
-    const T = { sales: 0, orders: 0, expense: 0 };
-    const M = { sales: 0, orders: 0, expense: 0 };
-    const hours = {}, items = {}, cats = {}, pay = {};
     const add = (o, k, v) => o[k] = (o[k] || 0) + v;
+    const menu = {};
+    menuList(tabs().m).forEach(m => menu[m.cat + '|' + m.name] = menu[m.name] = m);
+
+    const total = { sales: 0, orders: 0, expense: 0 };
+    const time = {}, items = {}, catQty = {}, catSales = {}, cats = {}, pay = {};
 
     rows('Orders').forEach(r => {
       const s = String(r[7]);
       if (!s.startsWith('Paid') && s !== 'Delivered') return;
       const day = f(r[0], 'yyyy-MM-dd'), amt = Number(r[6]) || 0;
-      if (day === today) {
-        T.sales += amt; T.orders++;
-        add(hours, f(r[0], 'HH') + ':00', amt);
-      }
-      if (day.slice(0, 7) !== p.month) return;
-      M.sales += amt; M.orders++;
+      if (!day.startsWith(period)) return;
+      total.sales += amt; total.orders++;
+      add(time, oneDay ? f(r[0], 'HH') + ':00' : day.slice(8), amt);
       add(pay, s.startsWith('Paid') ? s.slice(5) : 'Delivery', amt);
       String(r[5]).split(', ').forEach(t => {
-        const m = t.match(/^(\d+)x (.+)$/);
-        if (m) add(items, m[2], Number(m[1]));
+        const q = t.match(/^(\d+)x (.+)$/);
+        if (!q || q[2].indexOf('Discount') === 0) return;
+        const n = Number(q[1]);
+        const size = (q[2].match(/ \((S|Small|M|Medium)\)$/) || [])[1] || '';
+        let name = q[2].replace(/ \((S|Small|M|Medium)\)$/, ''), cat = '';
+        const i = name.indexOf(' - ');
+        if (i > 0) { cat = name.slice(0, i); name = name.slice(i + 3); }
+        const m = menu[cat + '|' + name] || menu[name];
+        add(items, name + (size ? ' (' + size[0] + ')' : ''), n);
+        const c = cat || (m ? m.cat : 'Other');
+        add(catQty, c, n);
+        if (m) add(catSales, c, n * (size[0] === 'M' && m.price2 ? m.price2 : m.price));
       });
     });
 
     const spend = (date, cat, amt) => {
-      const day = f(date, 'yyyy-MM-dd');
-      if (day === today) T.expense += amt;
-      if (day.slice(0, 7) === p.month) { M.expense += amt; add(cats, cat, amt); }
+      if (!f(date, 'yyyy-MM-dd').startsWith(period)) return;
+      total.expense += amt;
+      add(cats, cat, amt);
     };
     rows('Expenses').forEach(r => spend(r[0], String(r[1]), Number(r[2]) || 0));
     rows('Purchases').forEach(r => spend(r[0], 'Vendor bills', Number(r[7]) || 0));
 
-    const top = Object.entries(items).sort((a, b) => b[1] - a[1]).slice(0, 5);
-    const order = Object.fromEntries(Object.entries(hours).sort());
-    return out({ ok: true, today: T, total: M, hours: order, top: top, cats: cats, pay: pay });
+    const sorted = o => Object.fromEntries(Object.entries(o).sort());
+    const top = Object.entries(items).sort((a, b) => b[1] - a[1]);
+    return out({ ok: true, today: total, total: total, time: sorted(time), top: top,
+      catQty: catQty, catSales: catSales, cats: cats, pay: pay });
   } finally {
     lock.releaseLock();
   }
